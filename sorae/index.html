@@ -113,12 +113,30 @@ body.m3d #ov,body.m3d #map,body.m3d #zoom,body.m3d #scale,body.m3d #north{displa
 .opt .nm{font-weight:600;font-size:16px;line-height:1.25}
 .opt .nm small{display:block;font-weight:400;font-size:13px;color:var(--ink2)}
 .opt .tm{font-weight:700;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#sunbox{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:var(--chip)}
+.srow{display:flex;align-items:center;gap:10px}
+.srow+.srow{margin-top:8px}
+.srow .lb{font-weight:700;font-size:15px}
+#sun{flex:1;height:34px;accent-color:#e2802b}
+#clock{font:700 16px ui-monospace,monospace;min-width:52px;text-align:right}
+#season{display:flex;flex:1;gap:4px;padding:3px;border-radius:10px;background:light-dark(#fff,#151a17)}
+#season button,#now{flex:1;min-height:38px;border:0;border-radius:8px;background:none;font-weight:600;font-size:15px}
+#season button.on{background:#2f4a36;color:#fff}
+#now{flex:none;padding:0 14px;background:light-dark(#fff,#151a17)}
+#daylight{margin:8px 0 0;font-size:14px;color:var(--ink2)}
+#daylight b{color:var(--ink)}
+#daylight .warn{color:#d2401f;font-weight:700}
 .note{font-size:12.5px;color:var(--ink2);margin:10px 0 0}
 </style>
 <section id="panel">
   <div id="from"><span>출발</span><select id="origin" aria-label="출발 지점"></select></div>
   <div id="sum"><h2 id="sumT">-</h2><span class="num" id="sumN"></span></div>
   <svg id="prof" aria-label="고도 단면"></svg>
+  <div id="sunbox">
+    <div class="srow"><span class="lb">해</span><input id="sun" type="range" min="0" max="1440" step="5" aria-label="시각"><output id="clock">--:--</output></div>
+    <div class="srow"><div id="season" role="group" aria-label="날짜"><button type="button" data-s="today" class="on">오늘</button><button type="button" data-s="winter">겨울</button><button type="button" data-s="summer">여름</button></div><button type="button" id="now">지금</button></div>
+    <p id="daylight"></p>
+  </div>
   <div id="opts"></div>
   <p class="note">등고선은 SRTM 위성 고도(약 30 m 해상도)에 정상을 299 m로 맞춘 값이고, 등산로는 OpenStreetMap 기준입니다. 실제 길 상태·통제 여부는 현장 안내판을 따르세요. 시간은 평지 시속 4 km, 오르막 시간당 500 m 기준 추정.</p>
 </section>
@@ -545,7 +563,7 @@ function render() {
   $('#sumN').innerHTML = r ? `<b>${fmtKm(r.d)}</b> · 오르막 ${Math.round(r.up / 5) * 5} m · 내리막 ${Math.round(r.dn / 5) * 5} m · <b>${fmtMin(r.t)}</b>` : '';
   drawProfile(r);
   $('#opts').innerHTML = routes.map((x) => `<button type="button" class="opt${x.key === dest ? ' sel' : ''}" data-k="${x.key}"><span class="tag${x.alt ? ' alt' : x.top ? '' : ' down'}">${x.alt ? '대안' : x.top ? '정상' : '하산'}</span><span class="nm">${x.name}<small>${fmtKm(x.d)} · 오르막 ${Math.round(x.up / 5) * 5} m</small></span><span class="tm">${fmtMin(x.t)}</span></button>`).join('');
-  layout(); hook();
+  layout(); hook(); if (typeof sunUpdate === 'function' && window.SORAE) sunUpdate();
 }
 $('#opts').addEventListener('click', (ev) => { const b = ev.target.closest('.opt'); if (b) { dest = b.dataset.k; render(); } });
 
@@ -654,7 +672,33 @@ function placeMe(x, y, acc, test) {
 }
 
 // ---------------------------------------------------------------- start
+// ---------------------------------------------------------------- sun (real position for Soraesan, KST)
+function sunPos(t) { const r = Math.PI / 180, n = t / 86400000 + 2440587.5 - 2451545, L = (280.46 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * r, lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, eps = (23.439 - 4e-7 * n) * r, ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps) * Math.sin(lam)), H = ((280.46061837 + 360.98564736629 * n) % 360 + 126.78) * r - ra, la = 37.45 * r, el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H)), az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H)); return { el: el / r, az: (az / r + 360) % 360 }; }
+const kstNow = () => { const d = new Date(Date.now() + 540 * 60000); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
+const kstT = (day, min) => Date.UTC(day.y, day.m, day.d) + (min - 540) * 60000;
+const hhmm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m) % 60).padStart(2, '0');
+let season = 'today', sunMin = kstNow().min, sunLive = true;
+function sunDay() { const n = kstNow(); return season === 'winter' ? { y: n.y, m: 11, d: 21 } : season === 'summer' ? { y: n.y, m: 5, d: 21 } : n; }
+function riseSet(day) { let rise = null, set = null, prev = null; for (let m = 0; m <= 1440; m += 2) { const e = sunPos(kstT(day, m)).el; if (prev !== null) { if (prev < -0.833 && e >= -0.833) rise = m; if (prev >= -0.833 && e < -0.833) set = m; } prev = e; } return { rise, set }; }
+const sunEl = $('#sun'), clockEl = $('#clock');
+function sunUpdate() {
+  const day = sunDay(), rs = riseSet(day), pos = sunPos(kstT(day, sunMin));
+  sunEl.value = sunMin; clockEl.textContent = hhmm(sunMin);
+  const r = routes.find((x) => x.key === dest);
+  let t = `일출 <b>${hhmm(rs.rise)}</b> · 일몰 <b>${hhmm(rs.set)}</b>`;
+  if (sunMin < rs.rise) t += ` · 해 뜨기 ${fmtMin(rs.rise - sunMin)} 전`;
+  else if (sunMin < rs.set) { const left = rs.set - sunMin; t += ` · 해 지기까지 <b>${fmtMin(left)}</b>`; if (r) t += r.t > left ? `<br><span class="warn">이 길로 가면 해 진 뒤 도착해요 (${fmtMin(r.t)} 걸림)</span>` : `<br>이 길로 가면 일몰 ${fmtMin(left - r.t)} 전 도착`; }
+  else t += ' · 해가 졌어요. 랜턴을 챙기세요';
+  $('#daylight').innerHTML = t;
+  const sd = { el: pos.el, az: pos.az, season: season === 'today' ? ([11, 0, 1].includes(day.m) ? 'winter' : 'summer') : season };
+  if (window.SORAE) { SORAE.sun = sd; if (SORAE.onSun) SORAE.onSun(); }
+}
+sunEl.addEventListener('input', () => { sunMin = +sunEl.value; sunLive = false; sunUpdate(); });
+$('#season').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; season = b.dataset.s; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x === b)); sunUpdate(); });
+$('#now').addEventListener('click', () => { season = 'today'; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x.dataset.s === 'today')); sunMin = kstNow().min; sunLive = true; sunUpdate(); });
+setInterval(() => { if (sunLive && season === 'today') { sunMin = kstNow().min; sunUpdate(); } }, 60000);
 window.SORAE = { T, PLACES, V, pickDest, tr, get me() { return me; }, get route() { return routes.find((x) => x.key === dest); }, get alt() { const r = routes.find((x) => x.key === dest); return dest !== 'alt' && r && r.top ? routes.find((x) => x.key === 'alt') : null; }, get dest() { return dest; }, get origin() { return origin; }, ramp, say, get heading() { return heading; }, test(x, y) { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); } };
+sunUpdate();
 fit(); view = { k: 1, x: (bw - 660 * base) / 2, y: (bh - 660 * base) / 2 }; apply(); plan();
 
 }
@@ -693,8 +737,27 @@ function start() {
   ctl.minDistance = 140; ctl.maxDistance = 2200; ctl.maxPolarAngle = 1.38;
   ctl.update();
 
-  scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x50604a, 1.15));
+  const hemi = new THREE.HemisphereLight(0xf4f7ff, 0x50604a, 1.15); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2dc, 1.6); sun.position.set(-500, -300, 700); scene.add(sun);
+  const WINTER = [[186,201,217],[203,216,229],[219,228,238],[232,238,244],[241,244,248],[247,249,251]];
+  const wramp = (t) => { const x = t * (WINTER.length - 1), i = Math.min(WINTER.length - 2, Math.floor(x)), f = x - i; return 'rgb(' + WINTER[i].map((c, k) => Math.round(c + (WINTER[i + 1][k] - c) * f)).join(',') + ')'; };
+  let pal = 'summer';
+  const col = (t) => (pal === 'winter' ? wramp(t) : S.ramp(t));
+  const mix = (a, b, t) => a + (b - a) * t;
+  function light() {
+    const sd = S.sun; if (!sd) return;
+    if (sd.season !== pal) { pal = sd.season; for (const q of sheets) if (q.index) q.mesh.material[1].color.copy(sideCol(q.t)); paint(); }
+    const el = sd.el * Math.PI / 180, az = sd.az * Math.PI / 180;
+    const day = Math.max(0, Math.min(1, (sd.el + 4) / 10)), k = Math.max(0, Math.min(1, sd.el / 35));
+    if (day > 0) { const e = Math.max(el, 0.05); sun.position.set(Math.sin(az) * Math.cos(e) * 900, Math.cos(az) * Math.cos(e) * 900, Math.sin(e) * 900); }
+    else sun.position.set(520, 450, 730);                         // moonlight from the north-east
+    sun.color.setRGB(mix(0.55, 1, day) * mix(1.25, 1, k), mix(0.62, 1, day) * mix(0.82, 0.98, k), mix(0.95, 1, day) * mix(0.5, 0.9, k));
+    sun.intensity = mix(0.4, mix(1.9, 1.7, k), day);
+    hemi.intensity = mix(0.38, mix(1.25, 1.2, k), day);
+    hemi.color.setRGB(mix(0.45, 0.96, day), mix(0.52, 0.97, day), mix(0.78, 1, day));
+    const sky = day > 0 ? `linear-gradient(rgb(${Math.round(mix(240, 196, k))},${Math.round(mix(178, 214, k))},${Math.round(mix(140, 232, k))}),#eef1ea)` : 'linear-gradient(#1c2440,#3a4560)';
+    box.style.background = sky; need();
+  }
 
   // one painted map shared by every sheet: each sheet shows the part of it that lies on that sheet
   const cv = document.createElement('canvas'); cv.width = cv.height = 2048;
@@ -706,13 +769,13 @@ function start() {
   function paint() {
     const g = cv.getContext('2d'), k = cv.width / 660;
     g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = '#7ea27c'; g.fillRect(0, 0, 660, 660);
+    g.fillStyle = pal === 'winter' ? '#aebdcc' : '#7ea27c'; g.fillRect(0, 0, 660, 660);
     g.lineJoin = g.lineCap = 'round';
     g.strokeStyle = 'rgba(40,50,30,.22)'; g.lineWidth = 0.55; g.stroke(new Path2D(T.minor0));
     for (const B of T.bands) {
       if (!B) continue;
       g.save(); g.translate(B.x, B.y);
-      g.fillStyle = S.ramp((B.index - 1) / (T.BANDS - 1)); g.fill(new Path2D(B.fill), 'evenodd');
+      g.fillStyle = col((B.index - 1) / (T.BANDS - 1)); g.fill(new Path2D(B.fill), 'evenodd');
       if (B.minor) g.stroke(new Path2D(B.minor));
       g.restore();
     }
@@ -746,14 +809,14 @@ function start() {
     for (const l of L) if (l.depth % 2 === 1 && shapes.has(l.par[0])) shapes.get(l.par[0]).holes.push(new THREE.Path(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
     return [...shapes.values()];
   }
-  const sideCol = (t) => { const c = new THREE.Color(S.ramp(t)); c.offsetHSL(0, -0.05, -0.16); return c; };
+  const sideCol = (t) => { const c = new THREE.Color(col(t)); c.offsetHSL(0, -0.05, -0.16); return c; };
   const sheets = [];
   const baseShape = new THREE.Shape([new THREE.Vector2(-C, -C), new THREE.Vector2(C, -C), new THREE.Vector2(C, C), new THREE.Vector2(-C, C)]);
   const top = new THREE.MeshLambertMaterial({ map: tex });
   function addSheet(shapes, t, index) {
     const geo = new THREE.ExtrudeGeometry(shapes, { depth: index ? TH : BASE, bevelEnabled: false, curveSegments: 1 });
     const mesh = new THREE.Mesh(geo, [top, new THREE.MeshLambertMaterial({ color: sideCol(t) })]);
-    scene.add(mesh); sheets.push({ mesh, index });
+    scene.add(mesh); sheets.push({ mesh, index, t });
   }
   addSheet([baseShape], 0, 0);
   for (const B of T.bands) if (B) addSheet(shapesOf(B), (B.index - 1) / (T.BANDS - 1), B.index);
@@ -802,9 +865,10 @@ function start() {
   renderer.domElement.addEventListener('pointermove', (ev) => { if (p0 && Math.hypot(ev.clientX - p0[0], ev.clientY - p0[1]) > 8) clearTimeout(lp); });
   ['pointerup', 'pointercancel'].forEach((t) => renderer.domElement.addEventListener(t, () => clearTimeout(lp)));
   S.onUpdate = () => { paint(); need(); };
+  S.onSun = light;
   S.onMe = () => need();
   document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); need(); }));
-  paint(); stack();
+  paint(); stack(); light();
   let m = '3d'; try { m = localStorage.getItem('sorae-mode') || '3d'; } catch (err) {}
   setMode(m); size();
 }
