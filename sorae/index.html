@@ -805,6 +805,7 @@ fit(); view = { k: 1, x: (bw - 660 * base) / 2, y: (bh - 660 * base) / 2 }; appl
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const S = window.SORAE, T = S.T;
 const box = document.getElementById('gl3'), ov = document.getElementById('ov3'), spread = document.getElementById('spread');
@@ -923,22 +924,21 @@ function start() {
   }
   const lm = (color, w, order) => { const m = new THREE.MeshBasicMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); m.userData = { w, order }; return m; };
   const mats = { tc: lm(0x55654f, 3.2, 1), tw: lm(0xfffbe9, 1.7, 2), };
-  { const { per } = byBand(polylines(S.tr), 3); for (const [b, arr] of per) { const s = sheets.get(b); if (!s) continue; s.mesh.add(lineObj(arr, s.top + 0.05, mats.tc)); s.mesh.add(lineObj(arr, s.top + 0.06, mats.tw)); } }
   // The route is one continuous ribbon (as in the original exploded view): every point floats on its own
   // sheet, and where the ground steps up a sheet the ribbon ramps up over the last stretch of the lower
   // sheet so that it meets the upper sheet at its edge. No vertical jumps, no breaks at any spread.
   let routeObjs = [];
   const tubeMats = { red: new THREE.MeshBasicMaterial({ color: 0xe2482b }), edge: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), alt: new THREE.MeshBasicMaterial({ color: 0x7a3fb6 }) };
   const sheetTop = (k) => (sheets.has(k) ? zOf(k) + sheets.get(k).top : BASE);
-  function rampPoints(route) {
+  function rampPoints(route, lift = 0.8) {
     const P = [], src = route.pts;
     for (let i = 1; i < src.length; i++) { const a = src[i - 1], c = src[i], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.5)); for (let k = i === 1 ? 0 : 1; k <= n; k++) P.push([a[0] + (c[0] - a[0]) * k / n, a[1] + (c[1] - a[1]) * k / n]); }
     if (P.length < 2) return null;
-    const n = P.length, band = P.map((p) => T.bandAt(p[0], p[1])), z = band.map((k) => sheetTop(k) + 0.8), cum = [0];
+    const n = P.length, band = P.map((p) => T.bandAt(p[0], p[1])), z = band.map((k) => sheetTop(k) + lift), cum = [0];
     for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     for (let i = 0; i < n - 1; i++) {
       const a = band[i], b = band[i + 1]; if (a === b) continue;
-      const zh = sheetTop(Math.max(a, b)) + 0.8, zl = sheetTop(Math.min(a, b)) + 0.8, back = Math.max(5, Math.min(30, (zh - zl) * 0.85));
+      const zh = sheetTop(Math.max(a, b)) + lift, zl = sheetTop(Math.min(a, b)) + lift, back = Math.max(5, Math.min(30, (zh - zl) * 0.85));
       const up = a < b, edge = up ? cum[i + 1] : cum[i];
       // walk back down the lower sheet from the edge, sloping up toward it
       for (let j = up ? i : i + 1; j >= 0 && j < n && band[j] === Math.min(a, b); j += up ? -1 : 1) { const s = Math.abs(cum[j] - edge); if (s >= back) break; z[j] = Math.max(z[j], zh + (zl - zh) * (s / back)); }
@@ -946,6 +946,17 @@ function start() {
     const out = []; for (let i = 0; i < n; i += 2) { const w = W(P[i][0], P[i][1]); out.push(new THREE.Vector3(w[0], w[1], z[i])); }
     const w = W(P[n - 1][0], P[n - 1][1]); out.push(new THREE.Vector3(w[0], w[1], z[n - 1]));
     return out;
+  }
+  // the other trails: thin, faint, also one continuous ramped line each, merged into a single mesh
+  const trailLines = polylines(S.tr).filter((L) => L.length > 1);
+  const trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
+  let trailMesh = null;
+  function trails() {
+    if (trailMesh) { scene.remove(trailMesh); trailMesh.geometry.dispose(); trailMesh = null; }
+    const gs = [];
+    for (const L of trailLines) { const q = rampPoints({ pts: L }, 0.35); if (q && q.length > 1) gs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q, false, 'centripetal'), Math.min(400, q.length), 0.55, 4, false)); }
+    if (gs.length) { trailMesh = new THREE.Mesh(mergeGeometries(gs), trailMat); trailMesh.renderOrder = 1; scene.add(trailMesh); for (const g of gs) g.dispose(); }
+    need();
   }
   function tube(pts, r, mat) { const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); const m = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(2000, pts.length * 2), r, 6, false), mat); scene.add(m); routeObjs.push(m); }
   function routeLines() {
@@ -978,7 +989,8 @@ function start() {
   const zOf = (k) => (k === 0 ? 0 : BASE + (k - 1) * (TH + 26 * e));
   const topZ = (x, y) => { const k = T.bandAt(x, y); return k === 0 ? BASE : zOf(k) + TH; };
   function stack() { for (const [k, s] of sheets) s.mesh.position.z = zOf(k); routeLines(); ctl.target.z = (BASE + T.BANDS * (TH + 26 * e)) * 0.35; need(); }
-  spread.addEventListener('input', () => { e = +spread.value / 100; stack(); });
+  spread.addEventListener('input', () => { e = +spread.value / 100; stack(); if (trailMesh) trailMesh.visible = false; });
+  spread.addEventListener('change', () => trails());
 
   // ---------------------------------------------------------------- labels and me
   const marks = S.PLACES.map((P) => {
@@ -1040,7 +1052,7 @@ function start() {
   S.onMe = () => { align(); need(); };
   S.onSun = light;
   document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); need(); }));
-  stack(); routeLines(); faceOrigin(); light();
+  stack(); routeLines(); trails(); faceOrigin(); light();
   let m = '3d'; try { m = localStorage.getItem('sorae-mode') || '3d'; } catch (err) {}
   setMode(m); size();
 }
