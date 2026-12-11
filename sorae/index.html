@@ -706,6 +706,9 @@ fit(); view = { k: 1, x: (bw - 660 * base) / 2, y: (bh - 660 * base) / 2 }; appl
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 const S = window.SORAE, T = S.T;
 const box = document.getElementById('gl3'), ov = document.getElementById('ov3'), spread = document.getElementById('spread');
@@ -723,6 +726,37 @@ function setMode(m) {
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   try { localStorage.setItem('sorae-mode', m); } catch (e) {}
   window.dispatchEvent(new Event('resize'));
+}
+
+// path data "M x y L x y ... Z" -> polylines in map px
+function polylines(d, ox = 0, oy = 0) {
+  const out = []; let cur = null, first = null; const re = /([MLZ])([^MLZ]*)/g; let m;
+  while ((m = re.exec(d))) {
+    if (m[1] === 'Z') { if (cur && first) cur.push(first.slice()); continue; }
+    const n = m[2].trim().split(/[\s,]+/).map(Number);
+    if (m[1] === 'M') { if (cur && cur.length > 1) out.push(cur); cur = []; first = null; }
+    for (let i = 0; i + 1 < n.length; i += 2) { const p = [n[i] + ox, n[i + 1] + oy]; if (!first) first = p; cur.push(p); }
+  }
+  if (cur && cur.length > 1) out.push(cur);
+  return out;
+}
+// cut polylines into pieces by the sheet they lie on (pieces no longer than step px)
+function byBand(lines, step) {
+  const per = new Map(), risers = [];
+  const put = (b, a, c) => { if (!per.has(b)) per.set(b, []); per.get(b).push(a[0], a[1], c[0], c[1]); };
+  for (const L of lines) {
+    let prev = L[0], pb = T.bandAt(prev[0], prev[1]);
+    for (let i = 1; i < L.length; i++) {
+      const q = L[i], n = Math.max(1, Math.ceil(Math.hypot(q[0] - L[i - 1][0], q[1] - L[i - 1][1]) / step));
+      for (let k = 1; k <= n; k++) {
+        const p = [L[i - 1][0] + (q[0] - L[i - 1][0]) * k / n, L[i - 1][1] + (q[1] - L[i - 1][1]) * k / n], b = T.bandAt(p[0], p[1]);
+        if (b === pb) put(b, prev, p);
+        else { const mid = [(prev[0] + p[0]) / 2, (prev[1] + p[1]) / 2]; put(pb, prev, mid); put(b, mid, p); risers.push([mid[0], mid[1], pb, b]); }
+        prev = p; pb = b;
+      }
+    }
+  }
+  return { per, risers };
 }
 
 function start() {
@@ -743,10 +777,71 @@ function start() {
   const wramp = (t) => { const x = t * (WINTER.length - 1), i = Math.min(WINTER.length - 2, Math.floor(x)), f = x - i; return 'rgb(' + WINTER[i].map((c, k) => Math.round(c + (WINTER[i + 1][k] - c) * f)).join(',') + ')'; };
   let pal = 'summer';
   const col = (t) => (pal === 'winter' ? wramp(t) : S.ramp(t));
+  const baseCol = () => (pal === 'winter' ? '#aebdcc' : '#7ea27c');
   const mix = (a, b, t) => a + (b - a) * t;
+
+  // ---------------------------------------------------------------- sheets: each its own colour, own lines
+  const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
+  const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]); return Math.abs(a / 2); };
+  function shapesOf(B) {
+    const L = polylines(B.fill, B.x, B.y).map((p) => p.map((q) => W(q[0], q[1]))).map((p) => ({ p, a: area(p) })).filter((l) => l.a > 4);
+    for (const l of L) { l.par = L.filter((o) => o !== l && o.a > l.a && inside(o.p, l.p[0][0], l.p[0][1])).sort((a, b) => a.a - b.a); l.depth = l.par.length; }
+    const shapes = new Map();
+    for (const l of L) if (l.depth % 2 === 0) shapes.set(l, new THREE.Shape(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
+    for (const l of L) if (l.depth % 2 === 1 && shapes.has(l.par[0])) shapes.get(l.par[0]).holes.push(new THREE.Path(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
+    return [...shapes.values()];
+  }
+  const sideCol = (t) => { const c = new THREE.Color(t < 0 ? baseCol() : col(t)); c.offsetHSL(0, -0.05, -0.16); return c; };
+  const topCol = (t) => new THREE.Color(t < 0 ? baseCol() : col(t));
+  const sheets = new Map();                                       // index -> { mesh, t, top }
+  const baseShape = new THREE.Shape([new THREE.Vector2(-C, -C), new THREE.Vector2(C, -C), new THREE.Vector2(C, C), new THREE.Vector2(-C, C)]);
+  const minorMat = new THREE.LineBasicMaterial({ color: 0x28321e, transparent: true, opacity: 0.22 });
+  function segGeo(arr, z) { const g = new THREE.BufferGeometry(), v = new Float32Array(arr.length / 2 * 3); for (let i = 0, j = 0; i < arr.length; i += 2, j += 3) { const w = W(arr[i], arr[i + 1]); v[j] = w[0]; v[j + 1] = w[1]; v[j + 2] = z; } g.setAttribute('position', new THREE.BufferAttribute(v, 3)); return g; }
+  function minorSegs(d, ox, oy) { const out = []; for (const L of polylines(d, ox, oy)) for (let i = 1; i < L.length; i++) out.push(L[i - 1][0], L[i - 1][1], L[i][0], L[i][1]); return out; }
+  function addSheet(shapes, t, index, minorD, ox, oy) {
+    const top = index ? TH : BASE;
+    const geo = new THREE.ExtrudeGeometry(shapes, { depth: top, bevelEnabled: false, curveSegments: 1 });
+    const mesh = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ color: topCol(t) }), new THREE.MeshLambertMaterial({ color: sideCol(t) })]);
+    if (minorD) mesh.add(new THREE.LineSegments(segGeo(minorSegs(minorD, ox, oy), top + 0.08), minorMat));
+    scene.add(mesh); sheets.set(index, { mesh, t, top });
+  }
+  addSheet([baseShape], -1, 0, T.minor0, 0, 0);
+  for (const B of T.bands) if (B) addSheet(shapesOf(B), (B.index - 1) / (T.BANDS - 1), B.index, B.minor, B.x, B.y);
+
+  // trails: thin dashed white, each piece on its own sheet
+  const trailMat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 4, gapSize: 3, transparent: true, opacity: 0.85 });
+  { const { per } = byBand(polylines(S.tr), 2); for (const [b, arr] of per) { const s = sheets.get(b); if (!s) continue; const ls = new THREE.LineSegments(segGeo(arr, s.top + 0.15), trailMat); ls.computeLineDistances(); s.mesh.add(ls); } }
+
+  // the chosen route (and the alternative): wide lines on each sheet, risers between sheets
+  const res = new THREE.Vector2(1, 1);
+  const lm = (color, w) => new LineMaterial({ color, linewidth: w, resolution: res, worldUnits: false });
+  const mats = { casing: lm(0xffffff, 7), red: lm(0xe2482b, 4), alt: lm(0x7a3fb6, 3), riser: lm(0xe2482b, 3) };
+  let routeObjs = [], riserData = [], riserObj = null;
+  function lineObj(arr, z, mat) { const v = []; for (let i = 0; i < arr.length; i += 4) { const a = W(arr[i], arr[i + 1]), b = W(arr[i + 2], arr[i + 3]); v.push(a[0], a[1], z, b[0], b[1], z); } const g = new LineSegmentsGeometry(); g.setPositions(v); return new LineSegments2(g, mat); }
+  function routeLines() {
+    for (const o of routeObjs) { o.parent.remove(o); o.geometry.dispose(); }
+    routeObjs = []; riserData = [];
+    const put = (route, mat, z, keepRisers) => {
+      if (!route) return; const { per, risers } = byBand([route.pts], 1.5);
+      for (const [b, arr] of per) { const s = sheets.get(b); if (!s) continue; const o = lineObj(arr, s.top + z, mat); o.renderOrder = 2; s.mesh.add(o); routeObjs.push(o); }
+      if (keepRisers) riserData.push(...risers);
+    };
+    put(S.alt, mats.alt, 0.3, false);
+    put(S.route, mats.casing, 0.25, false);
+    put(S.route, mats.red, 0.4, true);
+    risers();
+  }
+  function risers() {
+    if (riserObj) { scene.remove(riserObj); riserObj.geometry.dispose(); riserObj = null; }
+    if (!riserData.length) return;
+    const v = []; for (const [x, y, a, b] of riserData) { const w = W(x, y), za = zOf(a) + sheets.get(a).top + 0.4, zb = zOf(b) + sheets.get(b).top + 0.4; v.push(w[0], w[1], za, w[0], w[1], zb); }
+    const g = new LineSegmentsGeometry(); g.setPositions(v); riserObj = new LineSegments2(g, mats.riser); scene.add(riserObj);
+  }
+
+  // ---------------------------------------------------------------- light from the real sun, winter or summer sheets
   function light() {
     const sd = S.sun; if (!sd) return;
-    if (sd.season !== pal) { pal = sd.season; for (const q of sheets) if (q.index) q.mesh.material[1].color.copy(sideCol(q.t)); paint(); }
+    if (sd.season !== pal) { pal = sd.season; for (const s of sheets.values()) { s.mesh.material[0].color.copy(topCol(s.t)); s.mesh.material[1].color.copy(sideCol(s.t)); } }
     const el = sd.el * Math.PI / 180, az = sd.az * Math.PI / 180;
     const day = Math.max(0, Math.min(1, (sd.el + 4) / 10)), k = Math.max(0, Math.min(1, sd.el / 35));
     if (day > 0) { const e = Math.max(el, 0.05); sun.position.set(Math.sin(az) * Math.cos(e) * 900, Math.cos(az) * Math.cos(e) * 900, Math.sin(e) * 900); }
@@ -755,77 +850,15 @@ function start() {
     sun.intensity = mix(0.4, mix(1.9, 1.7, k), day);
     hemi.intensity = mix(0.38, mix(1.25, 1.2, k), day);
     hemi.color.setRGB(mix(0.45, 0.96, day), mix(0.52, 0.97, day), mix(0.78, 1, day));
-    const sky = day > 0 ? `linear-gradient(rgb(${Math.round(mix(240, 196, k))},${Math.round(mix(178, 214, k))},${Math.round(mix(140, 232, k))}),#eef1ea)` : 'linear-gradient(#1c2440,#3a4560)';
-    box.style.background = sky; need();
+    box.style.background = day > 0 ? `linear-gradient(rgb(${Math.round(mix(240, 196, k))},${Math.round(mix(178, 214, k))},${Math.round(mix(140, 232, k))}),#eef1ea)` : 'linear-gradient(#1c2440,#3a4560)';
+    need();
   }
-
-  // one painted map shared by every sheet: each sheet shows the part of it that lies on that sheet
-  const cv = document.createElement('canvas'); cv.width = cv.height = 2048;
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1 / 660, 1 / 660); tex.offset.set(0.5, 0.5);
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const trailP = new Path2D(S.tr);
-  function paint() {
-    const g = cv.getContext('2d'), k = cv.width / 660;
-    g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = pal === 'winter' ? '#aebdcc' : '#7ea27c'; g.fillRect(0, 0, 660, 660);
-    g.lineJoin = g.lineCap = 'round';
-    g.strokeStyle = 'rgba(40,50,30,.22)'; g.lineWidth = 0.55; g.stroke(new Path2D(T.minor0));
-    for (const B of T.bands) {
-      if (!B) continue;
-      g.save(); g.translate(B.x, B.y);
-      g.fillStyle = col((B.index - 1) / (T.BANDS - 1)); g.fill(new Path2D(B.fill), 'evenodd');
-      if (B.minor) g.stroke(new Path2D(B.minor));
-      g.restore();
-    }
-    g.setLineDash([4, 3]); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; g.stroke(trailP); g.setLineDash([]);
-    const line = (pts) => { const p = new Path2D(); pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); return p; };
-    if (S.alt) { g.setLineDash([6, 4]); g.strokeStyle = '#7a3fb6'; g.lineWidth = 2.6; g.stroke(line(S.alt.pts)); g.setLineDash([]); }
-    if (S.route) { const p = line(S.route.pts); g.strokeStyle = '#fff'; g.lineWidth = 6.5; g.stroke(p); g.strokeStyle = '#e2482b'; g.lineWidth = 3.6; g.stroke(p); }
-    tex.needsUpdate = true;
-  }
-
-  // ---------------------------------------------------------------- sheets
-  function loops(d, ox, oy) {
-    const out = []; let cur = null;
-    const re = /([MLZ])([^MLZ]*)/g; let m;
-    while ((m = re.exec(d))) {
-      if (m[1] === 'Z') { if (cur) { out.push(cur); cur = null; } continue; }
-      const n = m[2].trim().split(/[\s,]+/).map(Number);
-      if (m[1] === 'M') { if (cur && cur.length > 2) out.push(cur); cur = []; }
-      for (let i = 0; i + 1 < n.length; i += 2) cur.push(W(n[i] + ox, n[i + 1] + oy));
-    }
-    if (cur && cur.length > 2) out.push(cur);
-    return out;
-  }
-  const inside = (p, x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
-  const area = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]); return Math.abs(a / 2); };
-  function shapesOf(B) {
-    const L = loops(B.fill, B.x, B.y).map((p) => ({ p, a: area(p) })).filter((l) => l.a > 4);
-    for (const l of L) { l.par = L.filter((o) => o !== l && o.a > l.a && inside(o.p, l.p[0][0], l.p[0][1])).sort((a, b) => a.a - b.a); l.depth = l.par.length; }
-    const shapes = new Map();
-    for (const l of L) if (l.depth % 2 === 0) shapes.set(l, new THREE.Shape(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
-    for (const l of L) if (l.depth % 2 === 1 && shapes.has(l.par[0])) shapes.get(l.par[0]).holes.push(new THREE.Path(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
-    return [...shapes.values()];
-  }
-  const sideCol = (t) => { const c = new THREE.Color(col(t)); c.offsetHSL(0, -0.05, -0.16); return c; };
-  const sheets = [];
-  const baseShape = new THREE.Shape([new THREE.Vector2(-C, -C), new THREE.Vector2(C, -C), new THREE.Vector2(C, C), new THREE.Vector2(-C, C)]);
-  const top = new THREE.MeshLambertMaterial({ map: tex });
-  function addSheet(shapes, t, index) {
-    const geo = new THREE.ExtrudeGeometry(shapes, { depth: index ? TH : BASE, bevelEnabled: false, curveSegments: 1 });
-    const mesh = new THREE.Mesh(geo, [top, new THREE.MeshLambertMaterial({ color: sideCol(t) })]);
-    scene.add(mesh); sheets.push({ mesh, index, t });
-  }
-  addSheet([baseShape], 0, 0);
-  for (const B of T.bands) if (B) addSheet(shapesOf(B), (B.index - 1) / (T.BANDS - 1), B.index);
 
   // ---------------------------------------------------------------- stacking
   let e = +spread.value / 100;
   const zOf = (k) => (k === 0 ? 0 : BASE + (k - 1) * (TH + 26 * e));
   const topZ = (x, y) => { const k = T.bandAt(x, y); return k === 0 ? BASE : zOf(k) + TH; };
-  function stack() { for (const s of sheets) s.mesh.position.z = zOf(s.index); ctl.target.z = (BASE + T.BANDS * (TH + 26 * e)) * 0.35; need(); }
+  function stack() { for (const [k, s] of sheets) s.mesh.position.z = zOf(k); risers(); ctl.target.z = (BASE + T.BANDS * (TH + 26 * e)) * 0.35; need(); }
   spread.addEventListener('input', () => { e = +spread.value / 100; stack(); });
 
   // ---------------------------------------------------------------- labels and me
@@ -850,25 +883,27 @@ function start() {
 
   // ---------------------------------------------------------------- loop (draws only while something moves)
   let frames = 0;
-  const need = () => { if (frames <= 0) { frames = 40; requestAnimationFrame(tick); } else frames = 40; };
+  function need() { if (frames <= 0) { frames = 40; requestAnimationFrame(tick); } else frames = 40; }
   function tick() { if (!document.body.classList.contains('m3d')) { frames = 0; return; } const moved = ctl.update(); renderer.render(scene, cam); labels(); if (moved) frames = 40; if (--frames > 0) requestAnimationFrame(tick); }
   ctl.addEventListener('change', need);
-  function size() { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); need(); }
+  function size() { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); res.set(w, h); for (const m of Object.values(mats)) m.resolution.set(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); need(); }
   new ResizeObserver(size).observe(box);
   window.addEventListener('resize', size);
 
   // long-press on a sheet: use that spot as a test position
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let lp = 0, p0 = null;
+  const meshes = [...sheets.values()].map((q) => q.mesh);
   renderer.domElement.addEventListener('pointerdown', (ev) => { clearTimeout(lp); p0 = [ev.clientX, ev.clientY]; const r = renderer.domElement.getBoundingClientRect();
     ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-    lp = setTimeout(() => { ray.setFromCamera(ndc, cam); const hit = ray.intersectObjects(sheets.map((q) => q.mesh))[0]; if (hit) S.test(hit.point.x + C, C - hit.point.y); }, 650); });
+    lp = setTimeout(() => { ray.setFromCamera(ndc, cam); const hit = ray.intersectObjects(meshes, false)[0]; if (hit) S.test(hit.point.x + C, C - hit.point.y); }, 650); });
   renderer.domElement.addEventListener('pointermove', (ev) => { if (p0 && Math.hypot(ev.clientX - p0[0], ev.clientY - p0[1]) > 8) clearTimeout(lp); });
   ['pointerup', 'pointercancel'].forEach((t) => renderer.domElement.addEventListener(t, () => clearTimeout(lp)));
-  S.onUpdate = () => { paint(); need(); };
-  S.onSun = light;
+
+  S.onUpdate = () => { routeLines(); need(); };
   S.onMe = () => need();
+  S.onSun = light;
   document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); need(); }));
-  paint(); stack(); light();
+  stack(); routeLines(); light();
   let m = '3d'; try { m = localStorage.getItem('sorae-mode') || '3d'; } catch (err) {}
   setMode(m); size();
 }
