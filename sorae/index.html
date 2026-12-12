@@ -161,6 +161,8 @@ header small{display:inline;font-size:11px;opacity:1;color:var(--ink3);letter-sp
 #mode button{color:var(--ink2)}
 #mode button.on{background:var(--ink);color:var(--paper)}
 #north.hu{background:var(--ink)!important;color:var(--paper)!important}
+#north.free{background:var(--paper)!important;box-shadow:0 0 0 1.5px var(--ink)!important}
+.shade{mix-blend-mode:multiply;pointer-events:none}
 .ctl button{font-weight:500}
 #spreadbox{font-weight:500;font-size:11px;color:var(--ink2)!important;letter-spacing:.04em}
 #spreadbox input{accent-color:var(--red)}
@@ -530,6 +532,23 @@ for (const B of T.bands) {
   if (B.minor) el('path', { d: B.minor, class: 'minor' }, g);
   for (const L of B.labels) { const t = el('text', { x: L.x.toFixed(1), y: L.y.toFixed(1), class: 'clabel', transform: `rotate(${L.ang.toFixed(1)} ${L.x.toFixed(1)} ${L.y.toFixed(1)})` }, g); t.textContent = L.text; }
 }
+// sunlit and shaded slopes from the real DEM, redrawn whenever the sun moves; multiplied over the sheets
+const shadeCv = document.createElement('canvas'); shadeCv.width = shadeCv.height = 220;
+const shadeImg = el('image', { x: 0, y: 0, width: 660, height: 660, preserveAspectRatio: 'none', class: 'shade' }, world);
+let shadeQ = null;
+function hillshade(sd) {
+  const n = shadeCv.width, cx = shadeCv.getContext('2d'), im = cx.createImageData(n, n), px = im.data, st = 660 / n, m = 2 * st * (2200 / 660);
+  const day = Math.max(0, Math.min(1, (sd.el + 4) / 10)), e = Math.max(sd.el, 4) * Math.PI / 180, az = sd.az * Math.PI / 180;
+  const sx = Math.sin(az) * Math.cos(e), sy = Math.cos(az) * Math.cos(e), sz = Math.sin(e), Z = 1.7;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * st, y = (j + 0.5) * st;
+    const gx = (T.elev(x + st, y) - T.elev(x - st, y)) / m * Z, gy = (T.elev(x, y - st) - T.elev(x, y + st)) / m * Z;
+    const dot = (-gx * sx - gy * sy + sz) / Math.hypot(gx, gy, 1);
+    let f = Math.max(0.72, Math.min(1, 0.96 + 0.75 * (dot - sz))); f = 1 - (1 - f) * day;
+    const k = (j * n + i) * 4; px[k] = f * 255; px[k + 1] = (f + (1 - f) * 0.12) * 255; px[k + 2] = (f + (1 - f) * 0.38) * 255; px[k + 3] = 255;
+  }
+  cx.putImageData(im, 0, 0); shadeImg.setAttribute('href', shadeCv.toDataURL());
+}
 let tr = ''; for (const e of G.E) { const c = e[2]; tr += 'M' + c[0] + ' ' + c[1]; for (let i = 2; i < c.length; i += 2) tr += 'L' + c[i] + ' ' + c[i + 1]; }
 el('path', { d: tr, class: 'trailc' }, world); el('path', { d: tr, class: 'trail' }, world);
 const altPath = el('path', { class: 'alt', d: '' }, world);
@@ -594,7 +613,8 @@ for (const P of PLACES) {
 // origin: GPS position, or a chosen place
 const sel = $('#origin');
 sel.innerHTML = '<option value="gps" disabled>내 위치 (GPS 켜면 선택됨)</option>' + PLACES.map((P) => `<option value="${P.key}">${P.name}</option>`).join('');
-let origin = 'th0', me = null, dest = 'up0', routes = [], follow = false, pl = null, prog = null, hu = false;
+let origin = 'th0', me = null, dest = 'up0', routes = [], follow = false, pl = null, prog = null, hu = false, rmode = 'north', freeRot = 0;
+try { const m = localStorage.getItem('sorae-rmode'); if (['north', 'hu', 'free'].includes(m)) { rmode = m; hu = m === 'hu'; } } catch (e) {}
 sel.value = origin;
 sel.addEventListener('change', () => { origin = sel.value; dest = origin === 'top' ? 'th0' : 'up0'; pl = null; plan(); frame(); });
 
@@ -726,7 +746,7 @@ const box = $('#mapbox'), svg = $('#map');
 let view = { k: 1, x: 0, y: 0 }, base = 1, bw = 0, bh = 0;
 function fit() { bw = box.clientWidth; bh = box.clientHeight; base = Math.min(bw, bh) / 660; svg.setAttribute('viewBox', `0 0 ${bw} ${bh}`); }
 const rotG = $('#rot');
-const rotDeg = () => (hu && heading !== null ? heading : 0);
+const rotDeg = () => (rmode === 'hu' ? (heading !== null ? heading : 0) : rmode === 'free' ? freeRot : 0);
 function rotPt(x, y, deg) { const a = deg * Math.PI / 180, cx = bw / 2, cy = bh / 2, dx = x - cx, dy = y - cy; return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)]; }
 function apply() {
   const s = base * view.k; world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${s})`);
@@ -755,8 +775,10 @@ box.addEventListener('pointermove', (e) => {
   const a = [...pts.values()], r = box.getBoundingClientRect();
   const c = a.length > 1 ? [(a[0][0] + a[1][0]) / 2 - r.left, (a[0][1] + a[1][1]) / 2 - r.top] : [a[0][0] - r.left, a[0][1] - r.top];
   const d = a.length > 1 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 0;
+  const ang = a.length > 1 ? Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]) : null;
+  if (last && last.n === a.length && ang !== null && last.ang !== null && rmode === 'free') { const da = ((ang - last.ang) * 180 / Math.PI + 540) % 360 - 180; freeRot = norm(freeRot - da); }
   if (last && last.n === a.length) { const dd = rotPt(bw / 2 + c[0] - last.c[0], bh / 2 + c[1] - last.c[1], rotDeg()); view.x += dd[0] - bw / 2; view.y += dd[1] - bh / 2; moved += Math.abs(c[0] - last.c[0]) + Math.abs(c[1] - last.c[1]); if (a.length > 1 && last.d) zoomAt(d / last.d, c[0], c[1]); else apply(); if (moved > 8) setFollow(false); }
-  last = { c, d, n: a.length };
+  last = { c, d, n: a.length, ang };
 });
 let press = 0;
 box.addEventListener('pointerdown', (e) => { if (e.target.closest('button,input,label') || document.body.classList.contains('m3d')) return; clearTimeout(press); const r = box.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top; press = setTimeout(() => { if (moved > 8 || pts.size > 1) return; const uu = rotPt(sx, sy, rotDeg()), x = (uu[0] - view.x) / (base * view.k), y = (uu[1] - view.y) / (base * view.k); if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); }, 600); });
@@ -788,12 +810,19 @@ async function compass() {
   if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient); else window.addEventListener('deviceorientation', onOrient);
 }
 const northBtn = $('#north');
-northBtn.addEventListener('click', () => {
-  hu = !hu; northBtn.classList.toggle('hu', hu); northBtn.querySelector('span').textContent = hu ? '내 방향' : '북';
-  northBtn.setAttribute('aria-label', hu ? '지도 방향: 내가 보는 쪽 위' : '지도 방향: 북쪽 위');
-  if (hu) { if (!compassOn) compass(); if (me) { setFollow(true); centerOn([me.x, me.y]); } if (heading === null) say('방향을 알면 바로 돌아가요. 내 위치를 켜 주세요.', 3500); }
-  apply(); if (window.SORAE && SORAE.onMe) SORAE.onMe();
-});
+const RM = { north: ['북쪽', '지도 방향: 북쪽 고정', '북쪽 고정'], hu: ['내 방향', '지도 방향: 내 전화기 방향', '내 전화기가 향한 쪽이 위로'], free: ['자유', '지도 방향: 자유 회전', ''] };
+function setRmode(m, quiet) {
+  if (m === 'free' && rmode !== 'free') freeRot = document.body.classList.contains('m3d') && window.SORAE && SORAE.camBearing != null ? SORAE.camBearing : rotDeg();
+  rmode = m; hu = m === 'hu';
+  try { localStorage.setItem('sorae-rmode', m); } catch (e) {}
+  northBtn.classList.toggle('hu', m === 'hu'); northBtn.classList.toggle('free', m === 'free');
+  northBtn.querySelector('span').textContent = RM[m][0]; northBtn.setAttribute('aria-label', RM[m][1]);
+  if (m === 'hu') { if (!compassOn) compass(); if (me) { setFollow(true); centerOn([me.x, me.y]); } }
+  if (!quiet) say(m === 'hu' && heading === null ? '방향을 알면 바로 돌아가요. 내 위치를 켜 주세요.' : m === 'free' ? (document.body.classList.contains('m3d') ? '자유 회전: 한 손가락으로 끌어 돌려요' : '자유 회전: 두 손가락으로 비틀어 돌려요') : RM[m][2], 2600);
+  apply(); if (window.SORAE && SORAE.onRmode) SORAE.onRmode(); if (window.SORAE && SORAE.onMe) SORAE.onMe();
+}
+northBtn.addEventListener('click', () => setRmode({ north: 'hu', hu: 'free', free: 'north' }[rmode]));
+setRmode(rmode, true);
 function say(t, ms) { toast.textContent = t; toast.style.display = t ? 'block' : 'none'; clearTimeout(toastT); if (t && ms) toastT = setTimeout(() => say(''), ms); }
 function setFollow(on) { follow = on; }
 async function wake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} }
@@ -857,13 +886,14 @@ function sunUpdate() {
   else t += ' · 해가 졌어요. 랜턴을 챙기세요';
   $('#daylight').innerHTML = t;
   const sd = { el: pos.el, az: pos.az, season: season === 'today' ? ([11, 0, 1].includes(day.m) ? 'winter' : 'summer') : season };
+  hillshade(sd);
   if (window.SORAE) { SORAE.sun = sd; if (SORAE.onSun) SORAE.onSun(); }
 }
 sunEl.addEventListener('input', () => { sunMin = +sunEl.value; sunLive = false; sunUpdate(); });
 $('#season').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; season = b.dataset.s; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x === b)); sunUpdate(); });
 $('#now').addEventListener('click', () => { season = 'today'; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x.dataset.s === 'today')); sunMin = kstNow().min; sunLive = true; sunUpdate(); });
 setInterval(() => { if (sunLive && season === 'today') { sunMin = kstNow().min; sunUpdate(); } }, 60000);
-window.SORAE = { T, PLACES, V, pickDest, tr, get me() { return me; }, get route() { return pl; }, get alts() { return alts(); }, get hu() { return hu; }, shown, get dest() { return dest; }, get origin() { return origin; }, ramp, say, get heading() { return heading; }, test(x, y) { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); } };
+window.SORAE = { T, PLACES, V, pickDest, tr, get me() { return me; }, get route() { return pl; }, get alts() { return alts(); }, get hu() { return hu; }, get rmode() { return rmode; }, get heading3() { return heading; }, shadeCv, shown, get dest() { return dest; }, get origin() { return origin; }, ramp, say, get heading() { return heading; }, test(x, y) { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); } };
 sunUpdate();
 function frame() {
   if (!pl || !bw) return;
@@ -948,7 +978,7 @@ function start() {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6; sun.shadow.radius = 4;
   Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 2600 });
   // the table the sheets float over
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.18 })); table.position.z = -0.5; table.receiveShadow = true; scene.add(table);
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.22 })); table.position.z = -0.5; table.receiveShadow = true; scene.add(table);
   const WINTER = [[186,201,217],[203,216,229],[219,228,238],[232,238,244],[241,244,248],[247,249,251]];
   const wramp = (t) => { const x = t * (WINTER.length - 1), i = Math.min(WINTER.length - 2, Math.floor(x)), f = x - i; return 'rgb(' + WINTER[i].map((c, k) => Math.round(c + (WINTER[i + 1][k] - c) * f)).join(',') + ')'; };
   let pal = 'summer';
@@ -974,11 +1004,13 @@ function start() {
   const minorMat = new THREE.LineBasicMaterial({ color: 0x28321e, transparent: true, opacity: 0.22 });
   function segGeo(arr, z) { const g = new THREE.BufferGeometry(), v = new Float32Array(arr.length / 2 * 3); for (let i = 0, j = 0; i < arr.length; i += 2, j += 3) { const w = W(arr[i], arr[i + 1]); v[j] = w[0]; v[j + 1] = w[1]; v[j + 2] = z; } g.setAttribute('position', new THREE.BufferAttribute(v, 3)); return g; }
   function minorSegs(d, ox, oy) { const out = []; for (const L of polylines(d, ox, oy)) for (let i = 1; i < L.length; i++) out.push(L[i - 1][0], L[i - 1][1], L[i][0], L[i][1]); return out; }
+  const shadeTex = new THREE.CanvasTexture(S.shadeCv);
+  shadeTex.repeat.set(1 / 660, 1 / 660); shadeTex.offset.set(0.5, 0.5);   // cap uvs are world x,y
   function addSheet(shapes, t, index, minorD, ox, oy) {
     const top = index ? TH : BASE;
     const geo = new THREE.ExtrudeGeometry(shapes, { depth: top, bevelEnabled: false, curveSegments: 1 });
     const po = { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 };
-    const mesh = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ color: topCol(t), ...po }), new THREE.MeshLambertMaterial({ color: sideCol(t), ...po })]);
+    const mesh = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ color: topCol(t), map: shadeTex, ...po }), new THREE.MeshLambertMaterial({ color: sideCol(t), ...po })]);
     mesh.castShadow = true; mesh.receiveShadow = true;
     if (minorD) mesh.add(new THREE.LineSegments(segGeo(minorSegs(minorD, ox, oy), top + 0.3), minorMat));
     scene.add(mesh); sheets.set(index, { mesh, t, top });
@@ -988,12 +1020,12 @@ function start() {
   const labelTex = new Map();
   function labelMat(text) {
     if (labelTex.has(text)) return labelTex.get(text);
-    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; const g = cv.getContext('2d');
-    g.font = '500 34px "IBM Plex Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(28,35,30,.78)'; g.fillText(text, 64, 25);
+    const cv = document.createElement('canvas'); cv.width = 192; cv.height = 64; const g = cv.getContext('2d');
+    g.font = '600 50px "IBM Plex Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(24,30,28,.85)'; g.fillText(text, 96, 34);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const m = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false }); labelTex.set(text, m); return m;
   }
-  const labelGeo = new THREE.PlaneGeometry(22, 8.25);
+  const labelGeo = new THREE.PlaneGeometry(33, 11);
   function printLabels() {
     // walk out from the summit along a few rays; print each sheet's height where the ray crosses it
     const top = S.V[S.PLACES[0].n];
@@ -1001,7 +1033,7 @@ function start() {
       const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), runs = new Map();
       for (let r = 4; r < 600; r += 1.5) { const x = top[0] + dx * r, y = top[1] + dy * r; if (x < 8 || y < 8 || x > 652 || y > 652) break; const k = T.bandAt(x, y); if (!runs.has(k)) runs.set(k, [r, r]); else runs.get(k)[1] = r; }
       for (const [k, [r0, r1]] of runs) {
-        const B = T.bands[k], s = sheets.get(k); if (!B || !s || r1 - r0 < 14) continue;
+        const B = T.bands[k], s = sheets.get(k); if (!B || !s || r1 - r0 < 18) continue;
         const r = (r0 + r1) / 2, w = W(top[0] + dx * r, top[1] + dy * r), m = new THREE.Mesh(labelGeo, labelMat(String(Math.round(B.level))));
         m.position.set(w[0], w[1], s.top + 0.12); m.rotation.z = Math.atan2(-dx, -dy) + Math.PI / 2;   // text runs along the contour
         if (Math.cos(m.rotation.z) < 0) m.rotation.z += Math.PI;                                        // never upside down from the south
@@ -1082,9 +1114,10 @@ function start() {
     else sun.position.set(520, 450, 730);                         // moonlight from the north-east
     sun.color.setRGB(mix(0.55, 1, day) * mix(1.25, 1, k), mix(0.62, 1, day) * mix(0.82, 0.98, k), mix(0.95, 1, day) * mix(0.5, 0.9, k));
     for (const s of sheets.values()) s.mesh.material[1].color.copy(sideCol(s.t));
-    sun.intensity = mix(0.4, mix(1.5, 1.25, k), day);
-    hemi.intensity = mix(0.45, mix(1.55, 1.45, k), day);
-    hemi.color.setRGB(mix(0.45, 0.96, day), mix(0.52, 0.97, day), mix(0.78, 1, day));
+    shadeTex.needsUpdate = true;
+    sun.intensity = mix(0.4, mix(2.0, 1.7, k), day);
+    hemi.intensity = mix(0.45, mix(1.6, 1.45, k), day);
+    hemi.color.setRGB(mix(0.45, 0.88, day), mix(0.52, 0.92, day), mix(0.78, 1, day));
     box.style.background = day > 0 ? '' : 'linear-gradient(#171b26,#252b38)';
     need();
   }
@@ -1122,7 +1155,7 @@ function start() {
   function need() { if (frames <= 0) { frames = 40; requestAnimationFrame(tick); } else frames = 40; }
   function tick() { if (!document.body.classList.contains('m3d')) { frames = 0; return; } const moved = ctl.update(); renderer.render(scene, cam); labels(); if (moved) frames = 40; if (--frames > 0) requestAnimationFrame(tick); }
   ctl.addEventListener('change', need);
-  function size() { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); need(); }
+  function size() { const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); needle(); need(); }
   new ResizeObserver(size).observe(box);
   window.addEventListener('resize', size);
 
@@ -1137,9 +1170,9 @@ function start() {
 
   let lastOrigin = null;
   function faceOrigin() {
-    if (S.hu || S.origin === lastOrigin) return; lastOrigin = S.origin;
+    if (S.origin === lastOrigin) return; lastOrigin = S.origin;
     const P = S.PLACES.find((q) => q.key === S.origin); if (!P || P.top) return;
-    const t = S.V[S.PLACES[0].n], o = S.V[P.n], a = Math.atan2(o[0] - t[0], t[1] - o[1]);   // bearing summit -> start
+    const t = S.V[S.PLACES[0].n], o = S.V[P.n], a = S.rmode === 'free' ? Math.atan2(o[0] - t[0], t[1] - o[1]) : Math.PI;   // free: from beyond the start; else from the south (align pins it)
     // look at the middle of the climb, from beyond the start, close enough that the climb fills the view
     const mw = W((t[0] + o[0]) / 2, (t[1] + o[1]) / 2), span = Math.hypot(o[0] - t[0], o[1] - t[1]);
     const dz = cam.position.z - ctl.target.z, d0 = Math.hypot(cam.position.x - ctl.target.x, cam.position.y - ctl.target.y, dz) || 1, pol = Math.acos(Math.max(-1, Math.min(1, dz / d0)));
@@ -1149,16 +1182,26 @@ function start() {
   }
   S.onUpdate = () => { routeLines(); faceOrigin(); need(); };
   // heading-up: swing the camera round so that the way I face is up the screen
+  // north: azimuth pinned so north is up; hu: pinned to where the phone points; free: orbit freely
   function align() {
-    if (!S.hu || S.heading === null) return;
-    const dx = cam.position.x - ctl.target.x, dy = cam.position.y - ctl.target.y, dh = Math.hypot(dx, dy) || 1, a = S.heading * Math.PI / 180;
-    cam.position.x = ctl.target.x - Math.sin(a) * dh; cam.position.y = ctl.target.y - Math.cos(a) * dh; ctl.update();
+    const m = S.rmode, h = m === 'hu' ? (S.heading ?? 0) : 0;
+    if (m === 'free') { ctl.minAzimuthAngle = -Infinity; ctl.maxAzimuthAngle = Infinity; }
+    else { const a = ((-h * Math.PI / 180) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; ctl.minAzimuthAngle = ctl.maxAzimuthAngle = a; }
+    ctl.update(); needle();
   }
+  // the compass needle follows the camera in 3D
+  function needle() {
+    if (!document.body.classList.contains('m3d')) return;
+    const b = (Math.atan2(ctl.target.x - cam.position.x, ctl.target.y - cam.position.y) * 180 / Math.PI + 360) % 360;
+    S.camBearing = b; document.getElementById('needle').setAttribute('transform', `rotate(${-b} 12 12)`);
+  }
+  ctl.addEventListener('change', needle);
+  S.onRmode = () => { lastOrigin = null; faceOrigin(); align(); need(); };
   S.onMe = () => { align(); need(); };
   S.onSun = light;
   document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); need(); }));
-  stack(); routeLines(); trails(); faceOrigin(); light();
-  (document.fonts ? document.fonts.load('500 34px "IBM Plex Mono"').catch(() => {}) : Promise.resolve()).then(printLabels);
+  stack(); routeLines(); trails(); faceOrigin(); light(); align();
+  (document.fonts ? document.fonts.load('600 50px "IBM Plex Mono"').catch(() => {}) : Promise.resolve()).then(printLabels);
   let m = '3d'; try { m = localStorage.getItem('sorae-mode') || '3d'; } catch (err) {}
   setMode(m); size();
 }
