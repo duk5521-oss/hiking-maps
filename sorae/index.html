@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>소래산 등산 지도</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Noto+Serif+KR:wght@500;600&display=swap" rel="stylesheet">
 <meta name="claude:search" content="소래산 실측 등고선 지도에 GPS 현재 위치와 등산로를 보여 주는 휴대폰용 페이지. 출발지를 고르면 정상과 여러 하산 들머리까지 거리, 오르막, 예상 시간을 비교하고 루트를 바로 바꿀 수 있다. Hiking map, trail planner.">
 <style>
 /* VOICE: 산에서 한 손으로 보는 도구. 크고 또렷하게, 군더더기 없이.
@@ -35,7 +37,7 @@ header small{display:block;font-size:12px;font-weight:400;opacity:.75}
 #gps.wait i{background:#f0a531}
 </style>
 <header>
-  <h1>소래산 등산 지도<small id="sub">실측 등고선 · 등산로 © OpenStreetMap</small></h1>
+  <h1><em>소래산</em><small id="sub">299 m · 시흥·인천</small></h1>
   <button id="gps" type="button" aria-pressed="false"><i></i><span>내 위치</span></button>
 </header>
 
@@ -139,6 +141,66 @@ body.m3d #ov,body.m3d #map,body.m3d #zoom,body.m3d #scale{display:none}
 .prog{font-size:13px;color:var(--ink2);display:flex;justify-content:space-between}
 .offr{margin:6px 0 0;font-size:14px;font-weight:700;color:#d2401f}
 .note{font-size:12.5px;color:var(--ink2);margin:10px 0 0}
+</style>
+
+<style>
+/* THEME, after the original exploded view: paper sheets on a linen table, serif italic names,
+   monospace figures, ink and a single red. */
+:root{--paper:light-dark(#f6f5f1,#16181b);--table:light-dark(#d8d4cb,#121417);--card:light-dark(#ffffff,#1f2226);--ink:light-dark(#1c2330,#e8eaee);--ink2:light-dark(#5d6778,#a3abb8);--ink3:light-dark(#8a93a3,#7b8494);--rule:light-dark(#e2e5ea,#2d3238);--chip:light-dark(#f1f2f5,#262a2f);--red:#e2482b}
+body{font-family:"Instrument Sans","Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;background:var(--table);color:var(--ink)}
+.serif,header h1 em,.mk em,#sum h2,.opt .nm b{font-family:"Instrument Serif","Noto Serif KR",serif;font-style:italic;font-weight:400}
+.mono,.num,.tm,#clock,#scale,.clabel,header small,.gh,.mk small{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{background:var(--paper);color:var(--ink);padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;border-bottom:1px solid var(--rule)}
+header h1{display:flex;align-items:baseline;gap:10px;font-weight:400;min-width:0;flex:1;white-space:nowrap;overflow:hidden}
+header h1 em{font-size:28px;line-height:1;letter-spacing:-.01em}
+header small{display:inline;font-size:11px;opacity:1;color:var(--ink3);letter-spacing:.02em}
+#gps{background:var(--ink);color:var(--paper);font-weight:600;font-size:14px;min-height:36px;padding:0 13px}
+#gps i{background:#8a93a3}
+#mapbox{background:var(--table)}
+#mode,#north,.ctl button,#spreadbox,#scale{background:color-mix(in srgb,var(--card) 88%,transparent)!important;color:var(--ink)!important;box-shadow:0 0 0 1px rgba(28,35,48,.1),0 2px 8px rgba(28,35,48,.08)!important;backdrop-filter:blur(6px)}
+#mode button{color:var(--ink2)}
+#mode button.on{background:var(--ink);color:var(--paper)}
+#north.hu{background:var(--ink)!important;color:var(--paper)!important}
+.ctl button{font-weight:500}
+#spreadbox{font-weight:500;font-size:11px;color:var(--ink2)!important;letter-spacing:.04em}
+#spreadbox input{accent-color:var(--red)}
+#scale i{border-color:currentColor}
+/* pins */
+.mk{display:flex;align-items:baseline;gap:6px;padding:4px 9px 5px;border-radius:7px;background:#fff;color:#1c2330;box-shadow:0 0 0 1px rgba(28,35,48,.14),0 3px 10px rgba(28,35,48,.12);font-weight:400}
+.mk em{font-size:16px;line-height:1.1}
+.mk small{font-size:10.5px;color:#5d6778}
+.mk.top,.mk.sel{background:#1c2330;color:#fff;outline:0}
+.mk.top small,.mk.sel small{color:#c5ccd8}
+.mk::after{width:9px;height:9px;margin-left:-4.5px;bottom:-4px;box-shadow:1px 1px 0 0 rgba(28,35,48,.12)}
+/* sheet */
+#panel{background:var(--paper);border-top:0;box-shadow:0 -1px 0 var(--rule),0 -10px 30px rgba(28,35,48,.10)}
+#grip{color:var(--ink3);font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.03em}
+#sum h2{font-size:26px;line-height:1.1;letter-spacing:-.005em}
+#sum .num{font-size:13px;color:var(--ink2)}
+#sum .num b{font-size:18px;font-weight:500;color:var(--ink)}
+#from{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--ink3);letter-spacing:.04em}
+#from select{background:var(--card);box-shadow:inset 0 0 0 1px var(--rule)}
+.bar{height:6px;background:var(--rule)}
+.bar i{background:var(--red)}
+.gh{font-size:11px;font-weight:500;color:var(--ink3);letter-spacing:.05em;margin:16px 4px 6px}
+#opts{gap:8px}
+.opt{background:var(--card);border-radius:12px;box-shadow:inset 0 0 0 1px var(--rule);padding:10px 14px;grid-template-columns:auto 1fr auto}
+.opt.sel{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.opt .tag{width:10px;height:10px;padding:0;border-radius:50%;font-size:0;background:var(--red)}
+.opt .tag.alt{background:#7a3fb6}.opt .tag.down{background:#8a93a3}.opt .tag.oth{background:#c98a3a}
+.opt .nm{font-family:"Instrument Serif","Noto Serif KR",serif;font-style:italic;font-weight:400;font-size:19px;line-height:1.15}
+.opt .nm small{font-family:"IBM Plex Mono",monospace;font-style:normal;font-size:11px;color:var(--ink3);margin-top:2px}
+.opt .tm{font-weight:500;font-size:15px}
+#sunbox{background:var(--card);box-shadow:inset 0 0 0 1px var(--rule)}
+#sunbox .lb{font-family:"Instrument Serif","Noto Serif KR",serif;font-style:italic;font-weight:400;font-size:20px}
+#season{background:var(--chip)}
+#season button.on{background:var(--ink);color:var(--paper)}
+#now{background:var(--chip)}
+#sun{accent-color:#e2802b}
+#daylight{font-size:13px}
+.note{font-size:11.5px;color:var(--ink3);line-height:1.5}
+#prof text{font-family:"IBM Plex Mono",monospace}
+#gl3{background:var(--table)}
 </style>
 <section id="panel" class="min">
   <button type="button" id="grip" aria-expanded="false"><span>코스 고르기 · 고도 · 해 ▲</span></button>
@@ -459,7 +521,7 @@ const fmtMin = (t) => { t = Math.max(1, Math.round(t)); return t < 60 ? t + '분
 const world = $('#world');
 const SUMMER = [[128,172,124],[158,192,130],[194,206,148],[206,196,160],[190,184,172],[198,195,190],[228,228,226],[248,249,250]];
 const ramp = (t) => { const x = t * (SUMMER.length - 1), i = Math.min(SUMMER.length - 2, Math.floor(x)), f = x - i; return 'rgb(' + SUMMER[i].map((c, k) => Math.round(c + (SUMMER[i + 1][k] - c) * f)).join(',') + ')'; };
-el('rect', { x: -400, y: -400, width: 1460, height: 1460, fill: '#7ea27c' }, world);
+el('rect', { x: -400, y: -400, width: 1460, height: 1460, fill: '#d8d4cb' }, world); el('rect', { x: 0, y: 0, width: 660, height: 660, rx: 6, fill: '#7ea27c' }, world);
 el('path', { d: T.minor0, class: 'minor' }, world);
 for (const B of T.bands) {
   if (!B) continue;
@@ -524,7 +586,7 @@ function pathTo(R, seeds, t) {
 const PLACES = [{ key: 'top', name: '소래산 정상', n: G.top, top: true }].concat(G.TH.map(([name, n], i) => ({ key: 'th' + i, name, n })));
 const ov = $('#ov'), marks = {};
 for (const P of PLACES) {
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'mk ' + (P.top ? 'top' : 'th'); b.textContent = P.top ? '▲ 정상 299 m' : P.name;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'mk ' + (P.top ? 'top' : 'th'); b.innerHTML = P.top ? '<em>소래산 정상</em><small>299 m</small>' : `<em>${P.name.replace(/ \(.*\)| 쪽.*/, '')}</em><small>들머리</small>`;
   b.addEventListener('click', (ev) => { ev.stopPropagation(); pickDest(P.key); });
   ov.appendChild(b); marks[P.key] = b;
 }
@@ -820,7 +882,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const S = window.SORAE, T = S.T;
 const box = document.getElementById('gl3'), ov = document.getElementById('ov3'), spread = document.getElementById('spread');
-const C = 330, TH = 9, BASE = 4;                       // map centre, sheet thickness, base sheet
+const C = 330, TH = 3.2, BASE = 3.2;                       // map centre, sheet thickness, base sheet
 const W = (x, y) => [x - C, C - y];                    // map px -> world (x east, y north)
 
 // ---------------------------------------------------------------- renderer
@@ -869,6 +931,7 @@ function byBand(lines, step) {
 
 function start() {
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   box.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(34, 1, 40, 5000);
@@ -881,7 +944,11 @@ function start() {
   ctl.update();
 
   const hemi = new THREE.HemisphereLight(0xf4f7ff, 0x50604a, 1.15); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2dc, 1.6); sun.position.set(-500, -300, 700); scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xfff2dc, 1.6); sun.position.set(-500, -300, 700); scene.add(sun); scene.add(sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6; sun.shadow.radius = 4;
+  Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 2600 });
+  // the table the sheets float over
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.18 })); table.position.z = -0.5; table.receiveShadow = true; scene.add(table);
   const WINTER = [[186,201,217],[203,216,229],[219,228,238],[232,238,244],[241,244,248],[247,249,251]];
   const wramp = (t) => { const x = t * (WINTER.length - 1), i = Math.min(WINTER.length - 2, Math.floor(x)), f = x - i; return 'rgb(' + WINTER[i].map((c, k) => Math.round(c + (WINTER[i + 1][k] - c) * f)).join(',') + ')'; };
   let pal = 'summer';
@@ -900,7 +967,7 @@ function start() {
     for (const l of L) if (l.depth % 2 === 1 && shapes.has(l.par[0])) shapes.get(l.par[0]).holes.push(new THREE.Path(l.p.map((q) => new THREE.Vector2(q[0], q[1]))));
     return [...shapes.values()];
   }
-  const sideCol = (t) => { const c = new THREE.Color(t < 0 ? baseCol() : col(t)); c.offsetHSL(0, -0.05, -0.16); return c; };
+  const sideCol = (t) => { const c = new THREE.Color(t < 0 ? baseCol() : col(t)); c.offsetHSL(0, -0.04, -0.07); return c; };
   const topCol = (t) => new THREE.Color(t < 0 ? baseCol() : col(t));
   const sheets = new Map();                                       // index -> { mesh, t, top }
   const baseShape = new THREE.Shape([new THREE.Vector2(-C, -C), new THREE.Vector2(C, -C), new THREE.Vector2(C, C), new THREE.Vector2(-C, C)]);
@@ -911,11 +978,38 @@ function start() {
     const top = index ? TH : BASE;
     const geo = new THREE.ExtrudeGeometry(shapes, { depth: top, bevelEnabled: false, curveSegments: 1 });
     const po = { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 };
-    const mesh = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ color: topCol(t), ...po }), new THREE.MeshBasicMaterial({ color: sideCol(t), ...po })]);
+    const mesh = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ color: topCol(t), ...po }), new THREE.MeshLambertMaterial({ color: sideCol(t), ...po })]);
+    mesh.castShadow = true; mesh.receiveShadow = true;
     if (minorD) mesh.add(new THREE.LineSegments(segGeo(minorSegs(minorD, ox, oy), top + 0.3), minorMat));
     scene.add(mesh); sheets.set(index, { mesh, t, top });
   }
   addSheet([baseShape], -1, 0, T.minor0, 0, 0);
+  // heights printed on the sheets, in the same mono face as the original
+  const labelTex = new Map();
+  function labelMat(text) {
+    if (labelTex.has(text)) return labelTex.get(text);
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; const g = cv.getContext('2d');
+    g.font = '500 34px "IBM Plex Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(28,35,30,.78)'; g.fillText(text, 64, 25);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const m = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false }); labelTex.set(text, m); return m;
+  }
+  const labelGeo = new THREE.PlaneGeometry(22, 8.25);
+  function printLabels() {
+    // walk out from the summit along a few rays; print each sheet's height where the ray crosses it
+    const top = S.V[S.PLACES[0].n];
+    for (const deg of [200, 115, 300, 25]) {
+      const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), runs = new Map();
+      for (let r = 4; r < 600; r += 1.5) { const x = top[0] + dx * r, y = top[1] + dy * r; if (x < 8 || y < 8 || x > 652 || y > 652) break; const k = T.bandAt(x, y); if (!runs.has(k)) runs.set(k, [r, r]); else runs.get(k)[1] = r; }
+      for (const [k, [r0, r1]] of runs) {
+        const B = T.bands[k], s = sheets.get(k); if (!B || !s || r1 - r0 < 14) continue;
+        const r = (r0 + r1) / 2, w = W(top[0] + dx * r, top[1] + dy * r), m = new THREE.Mesh(labelGeo, labelMat(String(Math.round(B.level))));
+        m.position.set(w[0], w[1], s.top + 0.12); m.rotation.z = Math.atan2(-dx, -dy) + Math.PI / 2;   // text runs along the contour
+        if (Math.cos(m.rotation.z) < 0) m.rotation.z += Math.PI;                                        // never upside down from the south
+        m.renderOrder = 3; s.mesh.add(m);
+      }
+    }
+    need();
+  }
   for (const B of T.bands) if (B) addSheet(shapesOf(B), (B.index - 1) / (T.BANDS - 1), B.index, B.minor, B.x, B.y);
 
   // trails: thin dashed white, each piece on its own sheet
@@ -939,7 +1033,7 @@ function start() {
   // sheet, and where the ground steps up a sheet the ribbon ramps up over the last stretch of the lower
   // sheet so that it meets the upper sheet at its edge. No vertical jumps, no breaks at any spread.
   let routeObjs = [];
-  const tubeMats = { red: new THREE.MeshBasicMaterial({ color: 0xe2482b }), edge: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), alt: new THREE.MeshBasicMaterial({ color: 0x7a3fb6 }) };
+  const tubeMats = { red: new THREE.MeshBasicMaterial({ color: 0xe2482b }), edge: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), alt: new THREE.MeshBasicMaterial({ color: 0x7a3fb6, transparent: true, opacity: 0.55 }) };
   const sheetTop = (k) => (sheets.has(k) ? zOf(k) + sheets.get(k).top : BASE);
   function rampPoints(route, lift = 0.8) {
     const P = [], src = route.pts;
@@ -973,8 +1067,8 @@ function start() {
   function routeLines() {
     for (const o of routeObjs) { o.parent.remove(o); o.geometry.dispose(); }
     routeObjs = [];
-    for (const a of S.alts) { const q = rampPoints(a); if (q) tube(q, 1.1, tubeMats.alt); }
-    const r = S.route && rampPoints(S.route); if (r) { tube(r, 2.5, tubeMats.edge); tube(r, 1.6, tubeMats.red); }
+    for (const a of S.alts) { const q = rampPoints(a); if (q) tube(q, 0.8, tubeMats.alt); }
+    const r = S.route && rampPoints(S.route); if (r) { tube(r, 2.1, tubeMats.edge); tube(r, 1.35, tubeMats.red); }
     need();
   }
 
@@ -987,25 +1081,25 @@ function start() {
     if (day > 0) { const e = Math.max(el, 0.05); sun.position.set(Math.sin(az) * Math.cos(e) * 900, Math.cos(az) * Math.cos(e) * 900, Math.sin(e) * 900); }
     else sun.position.set(520, 450, 730);                         // moonlight from the north-east
     sun.color.setRGB(mix(0.55, 1, day) * mix(1.25, 1, k), mix(0.62, 1, day) * mix(0.82, 0.98, k), mix(0.95, 1, day) * mix(0.5, 0.9, k));
-    for (const s of sheets.values()) s.mesh.material[1].color.copy(sideCol(s.t)).multiplyScalar(mix(0.38, mix(0.8, 1, k), day));
-    sun.intensity = mix(0.4, mix(1.9, 1.7, k), day);
-    hemi.intensity = mix(0.38, mix(1.25, 1.2, k), day);
+    for (const s of sheets.values()) s.mesh.material[1].color.copy(sideCol(s.t));
+    sun.intensity = mix(0.4, mix(1.5, 1.25, k), day);
+    hemi.intensity = mix(0.45, mix(1.55, 1.45, k), day);
     hemi.color.setRGB(mix(0.45, 0.96, day), mix(0.52, 0.97, day), mix(0.78, 1, day));
-    box.style.background = day > 0 ? `linear-gradient(rgb(${Math.round(mix(240, 196, k))},${Math.round(mix(178, 214, k))},${Math.round(mix(140, 232, k))}),#eef1ea)` : 'linear-gradient(#1c2440,#3a4560)';
+    box.style.background = day > 0 ? '' : 'linear-gradient(#171b26,#252b38)';
     need();
   }
 
   // ---------------------------------------------------------------- stacking
   let e = +spread.value / 100;
-  const zOf = (k) => (k === 0 ? 0 : BASE + (k - 1) * (TH + 26 * e));
+  const zOf = (k) => (k === 0 ? 0 : BASE + (k - 1) * (TH + 30 * e));
   const topZ = (x, y) => { const k = T.bandAt(x, y); return k === 0 ? BASE : zOf(k) + TH; };
-  function stack() { for (const [k, s] of sheets) s.mesh.position.z = zOf(k); routeLines(); ctl.target.z = (BASE + T.BANDS * (TH + 26 * e)) * 0.35; need(); }
+  function stack() { for (const [k, s] of sheets) s.mesh.position.z = zOf(k); routeLines(); ctl.target.z = (BASE + T.BANDS * (TH + 30 * e)) * 0.35; need(); }
   spread.addEventListener('input', () => { e = +spread.value / 100; stack(); if (trailMesh) trailMesh.visible = false; });
   spread.addEventListener('change', () => trails());
 
   // ---------------------------------------------------------------- labels and me
   const marks = S.PLACES.map((P) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'mk ' + (P.top ? 'top' : 'th'); b.textContent = P.top ? '▲ 정상 299 m' : P.name;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mk ' + (P.top ? 'top' : 'th'); b.innerHTML = P.top ? '<em>소래산 정상</em><small>299 m</small>' : `<em>${P.name.replace(/ \(.*\)| 쪽.*/, '')}</em><small>들머리</small>`;
     b.addEventListener('click', () => S.pickDest(P.key)); ov.appendChild(b); return { P, b };
   });
   const meEl = document.createElement('div'); meEl.className = 'me3'; meEl.innerHTML = document.querySelector('#me .hk').outerHTML; ov.appendChild(meEl); const hk3 = meEl.firstChild;
@@ -1064,6 +1158,7 @@ function start() {
   S.onSun = light;
   document.querySelectorAll('#mode button').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); need(); }));
   stack(); routeLines(); trails(); faceOrigin(); light();
+  (document.fonts ? document.fonts.load('500 34px "IBM Plex Mono"').catch(() => {}) : Promise.resolve()).then(printLabels);
   let m = '3d'; try { m = localStorage.getItem('sorae-mode') || '3d'; } catch (err) {}
   setMode(m); size();
 }
