@@ -1027,18 +1027,38 @@ function start() {
   }
   const labelGeo = new THREE.PlaneGeometry(33, 11);
   function printLabels() {
-    // walk out from the summit along a few rays; print each sheet's height where the ray crosses it
-    const top = S.V[S.PLACES[0].n];
-    for (const deg of [200, 115, 300, 25]) {
-      const a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), runs = new Map();
-      for (let r = 4; r < 600; r += 1.5) { const x = top[0] + dx * r, y = top[1] + dy * r; if (x < 8 || y < 8 || x > 652 || y > 652) break; const k = T.bandAt(x, y); if (!runs.has(k)) runs.set(k, [r, r]); else runs.get(k)[1] = r; }
-      for (const [k, [r0, r1]] of runs) {
-        const B = T.bands[k], s = sheets.get(k); if (!B || !s || r1 - r0 < 18) continue;
-        const r = (r0 + r1) / 2, w = W(top[0] + dx * r, top[1] + dy * r), m = new THREE.Mesh(labelGeo, labelMat(String(Math.round(B.level))));
-        m.position.set(w[0], w[1], s.top + 0.12); m.rotation.z = Math.atan2(-dx, -dy) + Math.PI / 2;   // text runs along the contour
-        if (Math.cos(m.rotation.z) < 0) m.rotation.z += Math.PI;                                        // never upside down from the south
-        m.renderOrder = 3; s.mesh.add(m);
+    // every sheet gets its height: walk 48 rays out from the summit, note where each ray first crosses each sheet,
+    // and print at the widest crossing (leaning to the south side, which faces the default view). Big sheets get a second one opposite.
+    const top = S.V[S.PLACES[0].n], cand = new Map();
+    // keep the numbers off the trails: mark every trail point on a 5 px grid
+    const busy = new Set(), mark = (x, y) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) busy.add(((x / 5 | 0) + i) * 1000 + (y / 5 | 0) + j); };
+    { const n = S.tr.match(/-?[\d.]+/g).map(Number); for (let i = 2; i < n.length; i += 2) { const x0 = n[i - 2], y0 = n[i - 1], x1 = n[i], y1 = n[i + 1], st = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3) || 1; for (let t = 0; t <= st; t++) mark(x0 + (x1 - x0) * t / st, y0 + (y1 - y0) * t / st); } }
+    const clear = (x, y, tx, ty) => { for (let u = -16; u <= 16; u += 4) if (busy.has(((x + tx * u) / 5 | 0) * 1000 + ((y + ty * u) / 5 | 0))) return false; return true; };
+    for (let q = 0; q < 48; q++) {
+      const deg = q * 7.5, a = deg * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), seen = new Set();
+      let cur = -1, r0 = 0;
+      const close = (k, r1) => { if (k < 1 || seen.has(k)) return; seen.add(k); (cand.get(k) || cand.set(k, []).get(k)).push({ deg, dx, dy, r: (r0 + r1) / 2, w: r1 - r0 }); };
+      for (let r = 2; r < 640; r += 1) {
+        const x = top[0] + dx * r, y = top[1] + dy * r; if (x < 10 || y < 10 || x > 650 || y > 650) { close(cur, r); cur = -1; break; }
+        const k = T.bandAt(x, y); if (k !== cur) { close(cur, r); cur = k; r0 = r; }
       }
+    }
+    const put = (k, c) => {
+      const B = T.bands[k], s = sheets.get(k); if (!B || !s) return;
+      const x = top[0] + c.dx * c.r, y = top[1] + c.dy * c.r, w = W(x, y);
+      const gx = T.elev(x + 2, y) - T.elev(x - 2, y), gy = T.elev(x, y + 2) - T.elev(x, y - 2);   // uphill in map px
+      const m = new THREE.Mesh(labelGeo, labelMat(String(Math.round(B.level))));
+      m.position.set(w[0], w[1], s.top + 0.12); m.rotation.z = Math.atan2(gy, gx) + Math.PI / 2;      // text runs along the contour line
+      if (Math.cos(m.rotation.z) < 0) m.rotation.z += Math.PI;                                       // upright when seen from the south
+      m.renderOrder = 3; s.mesh.add(m);
+    };
+    for (const [k, L] of cand) {
+      const score = (c) => Math.min(c.w, 40) + 14 * Math.cos((c.deg - 190) * Math.PI / 180);
+      for (const c of L) { const x = top[0] + c.dx * c.r, y = top[1] + c.dy * c.r; c.free = clear(x, y, -c.dy, c.dx); }
+      let ok = L.filter((c) => c.w >= 13 && c.free); if (!ok.length) ok = L.filter((c) => c.w >= 13); if (!ok.length) continue;
+      ok.sort((a, b) => score(b) - score(a)); const best = ok[0]; put(k, best);
+      const opp = ok.filter((c) => Math.abs(((c.deg - best.deg + 540) % 360) - 180) > 130 && c.w >= 26).sort((a, b) => b.w - a.w)[0];
+      if (opp) put(k, opp);
     }
     need();
   }
