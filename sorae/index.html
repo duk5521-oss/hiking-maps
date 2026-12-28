@@ -163,6 +163,16 @@ header small{display:inline;font-size:11px;opacity:1;color:var(--ink3);letter-sp
 #mode button.on{background:var(--ink);color:var(--paper)}
 #north.hu{background:var(--ink)!important;color:var(--paper)!important}
 #north.free{background:var(--paper)!important;box-shadow:0 0 0 1.5px var(--ink)!important}
+.pb0{fill:#cfc9bd;stroke:#8f8a80;stroke-width:.35}.pb1{fill:#475063;stroke:#232a37;stroke-width:.4}.pwater{fill:#8ec3e6;stroke:#4a8fc0;stroke-width:.4}
+.pwall,.pwall2,.pwall3{fill:none;stroke-linejoin:round}.pwall{stroke:#3c4048;stroke-width:3.4}.pwall2{stroke:#d9d6cd;stroke-width:1.7;stroke-dasharray:2.6 1.3}.pwall3{stroke:#6a6458;stroke-width:.8}
+.poi{all:unset;position:absolute;left:0;top:0;display:flex;align-items:center;gap:3px;height:18px;white-space:nowrap;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.poi:focus-visible{outline:2px solid #1f7aec;border-radius:9px}
+.poi i{flex:none;width:18px;height:18px;border-radius:50%;background:#5b4a3a;color:#fff;box-shadow:0 0 0 1.5px #fff,0 1px 4px rgba(28,35,48,.35);display:grid;place-items:center;font:700 7.5px/1 "Instrument Sans",system-ui,sans-serif}
+.poi svg{width:11px;height:11px;fill:currentColor}.poi b{font:600 11.5px/1 "Instrument Sans","Noto Sans KR",system-ui,sans-serif;color:#1c2330;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff,0 0 1px #fff}
+.poi.nt b{display:none}.k-gate i{background:#3c4048}.k-tem i{background:#8a5a2b}.k-pav i,.k-view i,.k-peak i{background:#3f7a4a}.k-mus i{background:#6a5b8c}.k-spr i{background:#2f86c4}.k-wc i{background:#1f6f78}.k-park i{background:#2b5fb4;font-size:10px}.k-rot i{background:#1c2330}
+.via{display:flex;gap:6px;overflow-x:auto;margin:7px -2px 0;padding:0 2px 2px;scrollbar-width:none}.via::-webkit-scrollbar{display:none}
+.via span{flex:none;display:flex;gap:5px;align-items:baseline;padding:4px 8px;border-radius:8px;background:rgba(28,35,48,.06);font-size:11.5px;color:var(--ink2)}.via b{font:600 12px "Instrument Sans","Noto Sans KR",system-ui,sans-serif;color:var(--ink)}.via .past{display:none}
+.nextp{margin:6px 0 0;font:500 13px "Instrument Sans","Noto Sans KR",system-ui,sans-serif;color:var(--ink)}
 .shade{mix-blend-mode:multiply;pointer-events:none}
 .ctl button{font-weight:500}
 #spreadbox{font-weight:500;font-size:11px;color:var(--ink2)!important;letter-spacing:.04em}
@@ -216,7 +226,7 @@ header small{display:inline;font-size:11px;opacity:1;color:var(--ink3);letter-sp
     <p id="daylight"></p>
   </div>
   <div id="opts"></div>
-  <p class="note">등산로는 OpenStreetMap 원래 선을 그대로 쓰고, 빠진 구간 두 곳은 한국등산·트레킹지원센터 공식 GPX(2022)로 채웠어요. 공식 GPX와 비교하면 88%가 10 m 이내예요. 내 위치는 GPS가 등산로 근처(15-35 m)면 가장 가까운 등산로 위에 붙여서 보여 주고, 연한 원은 실제 GPS 위치와 오차예요. 등고선은 SRTM 위성 고도(약 30 m 해상도)에 정상을 299 m로 맞춘 값이에요. 길 상태·통제 여부는 현장 안내판을 따르세요. 시간은 평지 시속 4 km, 오르막 시간당 500 m 기준 추정.</p>
+  <p class="note">등산로는 OpenStreetMap 원래 선을 그대로 쓰고, 빠진 구간 두 곳은 한국등산·트레킹지원센터 공식 GPX(2022)로 채웠어요. 공식 GPX와 비교하면 88%가 10 m 이내예요. 내 위치는 GPS가 등산로 근처(15-35 m)면 가장 가까운 등산로 위에 붙여서 보여 주고, 연한 원은 실제 GPS 위치와 오차예요. 표시한 건물, 성벽, 약수터도 OpenStreetMap 자료예요. 등고선은 SRTM 위성 고도(약 30 m 해상도)에 정상을 299 m로 맞춘 값이에요. 길 상태·통제 여부는 현장 안내판을 따르세요. 시간은 평지 시속 4 km, 오르막 시간당 500 m 기준 추정.</p>
 </section>
 
 <script>
@@ -553,6 +563,12 @@ function hillshade(sd) {
 let tr = ''; for (const e of G.E) { const c = e[2]; tr += 'M' + c[0] + ' ' + c[1]; for (let i = 2; i < c.length; i += 2) tr += 'L' + c[i] + ' ' + c[i + 1]; }
 el('path', { d: tr, class: 'trailc' }, world); el('path', { d: tr, class: 'trail' }, world);
 const altPath = el('path', { class: 'alt', d: '' }, world);
+// things you can recognise on the ground (OpenStreetMap): P points, B buildings (1 = tiled roof), W fortress walls, A water
+const POI = {"P":[["tem","내원사",330,508,1],["spr","약수터",254,496,1],["spr","약수터",148,453,1],["mus","소전미술관",431,306,1],["mus","진로도서관",408,401,1],["mus","대교HRD센터",463,378,2],["mus","시흥시 체육관",416,446,2],["mus","대야동 행정복지센터",422,413,3],["mus","시흥시보건소",427,524,2],["mus","대흥중학교",391,463,2],["mus","소래초등학교",399,580,3],["park","공영주차장",433,555,2]],"B":[[1,329.1,509.2,328.3,506.3,331.6,505.4,332.4,508.3],[0,294.0,563.6,297.4,562.4,297.7,563.1,297.4,563.3,297.7,564.2,294.7,565.3],[0,293.4,560.3,297.1,559.0,298.0,561.3,294.3,562.7],[0,310.8,557.5,309.7,554.5,312.0,553.6,313.1,556.6],[0,310.6,557.8,305.7,559.6,304.8,557.3,305.2,556.0,309.3,554.5],[0,299.2,563.2,298.5,561.3,299.0,561.1,298.2,559.0,300.5,558.1,300.8,558.8,302.0,558.4,303.2,561.7],[0,300.3,570.0,298.9,566.5,304.6,564.3,305.6,566.8,304.9,567.1,305.0,567.4,304.2,567.7,304.4,568.1,304.0,568.3,304.1,568.6],[0,358.9,530.8,359.7,530.5,359.6,530.2,362.3,529.1,362.4,529.5,363.2,529.2,364.2,531.9,359.9,533.5],[0,353.4,535.5,358.1,533.7,357.6,532.5,358.8,532.1,361.2,538.1,355.3,540.3],[0,353.3,538.0,350.6,539.1,349.5,536.3,350.5,535.9,350.3,535.6,352.1,534.9],[0,350.4,539.6,353.5,538.4,354.4,540.7,351.3,541.9],[0,348.8,537.4,349.7,539.6,346.4,540.8,345.7,539.0],[0,347.5,543.7,346.7,541.6,349.7,540.4,350.6,542.5],[0,342.7,545.9,341.9,544.0,346.7,542.2,347.4,544.1],[0,337.0,542.9,341.0,541.3,341.8,543.5,337.9,545.1],[0,338.2,545.6,341.8,544.2,342.6,546.3,340.0,547.3,339.7,546.5,338.7,546.9],[0,340.3,548.0,342.9,547.0,343.8,549.4,341.2,550.4],[0,335.9,548.1,338.1,547.3,339.3,550.4,337.1,551.3],[0,337.4,551.7,340.5,550.5,341.3,552.6,338.2,553.8],[0,342.8,543.0,341.6,539.8,345.0,538.5,346.2,541.6],[0,342.8,555.0,341.4,551.5,344.0,550.5,345.4,554.0],[0,341.6,553.1,342.4,555.3,339.8,556.2,338.7,555.7,338.2,554.4],[0,336.5,543.1,337.8,546.6,335.6,547.4,334.6,544.6,334.9,543.7],[0,329.6,549.2,328.7,546.6,330.4,546.0,331.7,546.4,332.3,548.2],[0,327.0,550.2,326.0,547.5,327.8,546.8,328.8,549.6],[0,326.0,550.8,323.9,551.5,323.0,548.8,325.0,548.1],[0,330.2,549.9,332.6,549.0,333.5,551.3,331.0,552.2],[0,327.1,550.9,329.6,550.0,330.5,552.5,328.0,553.3],[0,324.1,552.0,326.7,551.1,327.6,553.6,324.9,554.5],[0,321.1,556.4,323.5,555.5,324.2,557.2,323.3,557.5,323.6,558.3,322.0,558.9],[0,319.0,550.6,321.2,549.8,323.2,555.1,321.0,555.9],[0,317.0,555.6,319.8,554.6,320.7,557.1,318.0,558.1],[0,313.9,556.6,316.5,555.7,317.2,557.5,316.8,557.6,317.2,558.7,315.0,559.5],[0,316.1,554.7,315.1,551.9,318.2,550.8,319.2,553.5],[0,313.4,556.0,312.5,553.7,314.8,552.8,315.7,555.1],[0,328.8,556.5,326.0,557.4,325.3,555.5,328.1,554.5],[0,331.7,555.5,329.1,556.5,328.2,553.8,330.8,552.9],[0,331.2,552.9,333.8,552.0,334.7,554.5,332.1,555.4],[0,332.2,556.1,335.2,555.0,335.9,556.9,334.4,557.4,334.5,557.9,333.0,558.4],[0,329.1,556.9,331.9,556.0,332.6,558.0,331.3,558.4,331.5,559.0,330.0,559.5],[0,326.4,558.4,329.0,557.5,329.7,559.5,327.1,560.4],[0,322.2,559.7,324.7,558.8,325.5,561.1,323.0,561.9],[0,319.1,559.3,321.4,558.5,322.1,560.4,319.8,561.2],[0,315.1,560.1,317.8,559.2,319.1,562.8,316.4,563.8],[0,309.5,559.7,311.6,565.5,309.7,566.2,308.3,565.6,306.6,560.7],[0,310.7,559.9,313.7,558.8,315.6,564.0,312.6,565.1],[0,333.9,560.8,336.8,559.8,337.8,562.8,335.5,563.6,335.1,562.5,334.5,562.7],[0,331.0,562.1,333.5,561.2,334.5,563.9,332.0,564.8],[0,329.0,566.0,328.0,563.0,330.6,562.1,331.7,565.1],[0,322.4,565.5,327.8,563.5,328.8,566.1,323.3,568.1],[0,317.9,566.7,321.9,565.3,323.0,568.4,319.0,569.8],[0,314.3,571.7,313.1,568.4,316.1,567.3,317.3,570.7],[0,313.9,571.8,310.6,573.0,309.8,570.7,310.1,569.2,312.7,568.3],[0,335.2,564.9,338.7,563.7,339.4,565.7,335.9,566.9],[0,331.4,565.8,334.7,564.7,335.5,566.9,332.3,568.2],[0,328.1,567.0,331.3,565.9,331.7,567.1,331.4,567.2,331.8,568.4,329.0,569.4],[0,329.0,570.3,327.2,571.0,326.9,570.1,326.4,570.3,326.0,569.2,325.6,569.4,325.2,568.3,327.8,567.3],[0,323.0,572.5,322.0,569.8,324.4,568.9,326.3,571.3],[0,336.8,567.9,339.9,566.9,340.6,569.1,340.1,570.4,338.5,571.0,338.0,569.7,337.5,569.9],[0,333.8,569.4,336.8,568.4,337.8,571.1,334.8,572.2],[0,332.3,573.0,331.4,570.3,333.4,569.6,334.4,572.3],[0,328.5,571.2,331.2,570.2,332.3,573.2,330.8,573.7,330.3,572.3,329.1,572.8],[0,324.1,573.2,327.7,572.0,328.9,572.8,329.3,573.9,324.9,575.4],[0,322.6,572.6,318.8,573.9,317.8,571.2,321.6,569.9],[0,320.4,574.9,322.8,574.0,323.6,576.2,321.1,577.0],[0,311.2,574.3,314.4,573.1,315.4,575.8,312.1,577.0],[0,317.0,579.3,315.1,573.9,317.7,573.1,319.6,578.5],[0,315.7,576.8,316.7,579.5,314.2,580.3,313.3,580.0,312.6,577.9],[0,340.3,576.5,339.3,573.6,341.0,573.0,342.0,573.3,342.8,575.6],[0,336.7,574.3,338.6,573.6,339.7,576.8,337.4,577.6,336.7,575.8,337.2,575.7],[0,335.0,578.5,334.6,577.4,334.3,577.5,334.0,576.6,333.7,576.7,333.3,575.4,335.6,574.6,336.8,577.9],[0,331.3,580.4,330.1,576.9,332.4,576.1,333.6,579.6],[0,327.3,581.9,326.2,578.5,329.0,577.6,330.1,580.9],[0,323.9,582.1,322.9,579.4,324.8,578.8,325.8,581.5],[0,318.6,581.3,322.3,580.0,323.2,582.7,319.6,584.0],[0,341.1,577.4,343.6,576.5,344.5,579.2,342.0,580.1],[0,338.3,578.2,340.8,577.3,341.7,579.7,340.6,580.1,340.7,580.5,339.3,581.0],[0,338.0,577.8,339.2,581.2,337.0,581.5,336.8,580.7,336.3,580.9,335.8,579.7,335.5,579.8,335.2,578.8],[0,411.8,361.2,414.4,364.6,412.5,366.0,409.9,362.6],[0,413.1,373.3,410.7,370.1,417.3,365.2,419.7,368.5],[0,332.2,510.5,333.4,514.7,330.9,515.4,329.6,511.2],[0,341.0,506.8,340.3,507.7,340.5,508.0,339.1,509.6,336.7,507.5,339.0,505.1],[0,336.7,508.0,335.8,509.3,337.8,510.8,338.8,509.5],[0,332.8,516.3,333.4,517.5,334.3,517.0,333.7,515.8],[0,280.1,513.8,280.5,514.7,281.1,514.5,280.7,513.6],[0,283.0,515.2,282.4,517.7,283.1,517.8,283.7,515.3],[0,263.3,527.9,262.0,530.6,267.8,533.4,269.1,530.7],[0,263.9,528.1,265.6,524.7,270.8,527.2,269.1,530.7],[0,269.0,531.0,269.8,531.4,271.6,527.6,270.8,527.2],[0,260.6,527.7,259.9,529.3,257.4,528.1,258.1,526.5],[0,301.1,538.8,302.2,538.7,302.0,536.7,301.0,536.8],[0,165.7,473.9,166.5,475.9,166.2,476.0,166.9,477.8,167.2,477.6,168.4,480.3,169.9,479.7,169.4,478.5,171.5,477.6,170.6,475.4,169.8,475.7,168.5,472.7],[0,162.8,473.3,163.6,474.5,164.2,474.4,163.4,472.9],[0,162.4,476.2,162.8,477.0,163.9,476.3,163.5,475.6],[0,158.5,472.0,159.0,472.8,159.5,472.5,159.0,471.7],[0,161.8,501.5,161.0,502.3,162.8,504.2,163.6,503.4],[0,159.5,495.5,158.4,496.9,164.4,501.6,165.5,500.2]],"W":[],"A":[]};
+const ring = (c, o) => { let d = ''; for (let i = o; i < c.length; i += 2) d += (i === o ? 'M' : 'L') + c[i] + ' ' + c[i + 1]; return d; };
+el('path', { class: 'pwater', d: POI.A.map((c) => ring(c, 0) + 'Z').join('') }, world);
+for (const k of [0, 1]) el('path', { class: 'pb pb' + k, d: POI.B.filter((b) => b[0] === k).map((b) => ring(b, 1) + 'Z').join('') }, world);
+{ const d = POI.W.filter((w) => w[0]).map((w) => ring(w, 1)).join(''); el('path', { class: 'pwall', d }, world); el('path', { class: 'pwall2', d }, world); el('path', { class: 'pwall3', d: POI.W.filter((w) => !w[0]).map((w) => ring(w, 1)).join('') }, world); }
 const casing = el('path', { class: 'casing', d: '' }, world);
 const routePath = el('path', { class: 'route', d: '' }, world);
 const donePath = el('path', { class: 'done', d: '' }, world);
@@ -649,6 +665,49 @@ for (const P of PLACES) {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'mk ' + (P.top ? 'top' : 'th'); b.innerHTML = P.top ? '<em>소래산 정상</em><small>299 m</small>' : `<em>${P.name.replace(/ \(.*\)| 쪽.*/, '')}</em><small>들머리</small>`;
   b.addEventListener('click', (ev) => { ev.stopPropagation(); pickDest(P.key); });
   ov.appendChild(b); marks[P.key] = b;
+}
+
+// landmark chips, shared by the 2D and 3D views: nearest-in-importance first, never on top of each other
+const GLY = {
+  gate: 'M1.5 13V6.5h13V13h-4.3v-2.6a2.2 2.2 0 0 0-4.4 0V13zM.8 5.6 3 3h10l2.2 2.6z', hall: 'M.6 7 3 3.4h10L15.4 7zM2.6 8h10.8v5H2.6z', tem: 'M.6 7 3 3.4h10L15.4 7zM2.6 8h3v5h-3zm7.8 0h3v5h-3zM7 8h2v5H7z',
+  pav: 'M8 1.8 14.8 7H1.2zM3 8h1.5v5.4H3zm8.5 0H13v5.4h-1.5zM3 11h10v1.2H3z', mus: 'M2 13.4V5l6-3 6 3v8.4zM5 7v1.8h2V7zm4 0v1.8h2V7zm-4 3.2V12h2v-1.8zm4 0V12h2v-1.8z', view: 'M8 3.6C4.4 3.6 1.8 6.4.8 8.2c1 1.8 3.6 4.6 7.2 4.6s6.200-2.800 7.200-4.600C14.200 6.400 11.600 3.600 8 3.600zM8 11a2.800 2.800 0 1 1 0-5.600A2.800 2.800 0 0 1 8 11z',
+  peak: 'M.8 13.400 6 3.800l3 5 1.600-2.400 4.600 7z', spr: 'M8 1.600c2.400 3.200 4.200 5.400 4.200 7.900a4.200 4.200 0 0 1-8.400 0C3.800 7 5.600 4.800 8 1.600z', rot: 'M8 1.800a6.200 6.200 0 1 0 0 12.400A6.200 6.200 0 0 0 8 1.800zm0 3.800a2.400 2.400 0 1 1 0 4.800 2.400 2.400 0 0 1 0-4.800z' };
+const mkPoi = (box) => POI.P.map(([k, name, x, y, pr]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'poi k-' + k; b.setAttribute('aria-label', name);
+  b.innerHTML = '<i>' + (k === 'wc' ? 'WC' : k === 'park' ? 'P' : `<svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="${GLY[k]}"/></svg>`) + '</i>' + (k === 'wc' ? '' : `<b>${name}</b>`);
+  b.addEventListener('click', (ev) => { ev.stopPropagation(); const d = me ? Math.hypot(me.x - x, me.y - y) * K : null; say(name + (d === null ? '' : ` · 내 위치에서 직선으로 ${d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km'}`), 3000); });
+  box.prepend(b); return { b, x, y, pr, w: k === 'wc' ? 0 : [...name].reduce((n, c) => n + (c > '~' ? 11.5 : 6), 6) };
+});
+const poi2 = mkPoi(ov);
+// at: map point -> screen; taken: boxes already in use (pins); zoom: how close we are (1 = whole route)
+function placePoi(list, at, taken, w, h, zoom) {
+  // the buttons and the legend sit on top of the map, so labels keep clear of them as well
+  const o0 = $('#mapbox').getBoundingClientRect(), ui = [...document.querySelectorAll('#mode,#zoom,#north,#iceKey,#spreadbox,#scale')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - o0.left, r.top - o0.top, r.right - o0.left, r.bottom - o0.top]);
+  const box = taken.concat(ui), hit = (a) => box.some((q) => a[0] < q[2] && a[2] > q[0] && a[1] < q[3] && a[3] > q[1]);
+  const near = (o) => (pl && pl.near && pl.near.has(o.x + ',' + o.y) ? -1.5 : 0);
+  for (const o of list.slice().sort((a, b) => a.pr + near(a) - b.pr - near(b))) {
+    const q = at(o.x, o.y); let on = false, txt = false;
+    if (q && q[0] > 4 && q[1] > 4 && q[0] < w - 4 && q[1] < h - 4 && o.pr + near(o) <= 1 + zoom) {
+      const i = [q[0] - 9, q[1] - 9, q[0] + 9, q[1] + 9], t = [q[0] - 9, q[1] - 9, q[0] + 12 + o.w, q[1] + 9];
+      if (!hit(i)) { on = true; if (o.w && !hit(t)) { txt = true; box.push(t); } else box.push(i); }
+    }
+    o.b.style.display = on ? '' : 'none'; if (on) { o.b.classList.toggle('nt', !txt); o.b.style.transform = `translate(${q[0] - 9}px,${q[1] - 9}px)`; }
+  }
+}
+const pinBox = (b, x, y) => { const w = (b.offsetWidth || 90) / 2 + 3; return [x - w, y - 38, x + w, y + 4]; };
+// landmarks a route goes past, in order, with the distance from its start
+function passing(r) {
+  if (!r || !r.pts) return []; const out = []; let s = 0; const best = POI.P.map(() => [1e9, 0]);
+  for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], c = r.pts[i], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy) || 1e-9;
+    POI.P.forEach((p, k) => { const t = Math.max(0, Math.min(1, ((p[2] - a[0]) * dx + (p[3] - a[1]) * dy) / (L * L))), d = Math.hypot(a[0] + dx * t - p[2], a[1] + dy * t - p[3]) * K; if (d < best[k][0] - 0.5) best[k] = [d, s + L * t * K]; }); s += L * K; }
+  POI.P.forEach((p, k) => { if (best[k][0] < (p[0] === 'wc' || p[4] > 2 ? 35 : 75)) out.push({ k: p[0], name: p[1], x: p[2], y: p[3], s: best[k][1], off: best[k][0] }); });
+  return out.sort((a, b) => a.s - b.s);
+}
+function viaHtml(r) {
+  const L = passing(r); r.near = new Set(L.map((p) => p.x + ',' + p.y)); if (!L.length) return '';
+  const at = prog ? prog.s : null, next = at === null ? null : L.find((p) => p.s > at + 15);
+  return (next ? `<p class="nextp">다음은 <b>${next.name}</b>, ${Math.round((next.s - at) / 10) * 10} m 앞</p>` : '')
+    + '<div class="via">' + L.map((p) => `<span class="${at !== null && p.s < at ? 'past' : ''}"><b>${p.name}</b>${p.s < 15 ? '출발' : Math.round(p.s / 10) * 10 + ' m'}</span>`).join('') + '</div>';
 }
 
 // origin: GPS position, or a chosen place
@@ -750,6 +809,7 @@ function render() {
     $('#sumT').textContent = r ? (r.top ? '정상까지 · ' + (r.label || side(r) + ' 길') : r.name + '(으)로') : '갈 수 있는 길이 없어요';
     $('#sumN').innerHTML = r ? `<b>${fmtKm(r.d)}</b> · 오르막 ${Math.round(r.up / 5) * 5} m · 내리막 ${Math.round(r.dn / 5) * 5} m · <b>${fmtMin(r.t)}</b>` : '';
   }
+  if (r) $('#sumN').innerHTML += viaHtml(r);
   drawProfile(r);
   const head = { up: origin === 'gps' ? '지금 위치에서 정상 가는 길' : '여기서 정상 가는 길', down: origin === 'gps' ? '여기서 내려가는 길' : '정상에서 내려가는 길', other: '다른 들머리에서 정상 가는 길' };
   let lastG = null;
@@ -803,6 +863,7 @@ const shown = (P) => P.top || P.key === origin || (!!pl && (pl.key === P.key || 
 const hook = () => { if (window.SORAE && SORAE.onUpdate) SORAE.onUpdate(); };
 function layout() {
   for (const P of PLACES) { const [x, y] = scr(V[P.n]); const m = marks[P.key]; m.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) translateY(-6px)`; m.style.display = shown(P) || m.classList.contains('sel') || P.key === origin ? '' : 'none'; }
+  if (!document.body.classList.contains('m3d')) placePoi(poi2, (x, y) => scr([x, y]), PLACES.filter((P) => marks[P.key].style.display !== 'none').map((P) => { const [x, y] = scr(V[P.n]); return pinBox(marks[P.key], x, y); }), bw, bh, base * view.k * 660 / Math.max(1, Math.min(bw, bh)) - 0.4);
   const meEl = $('#me');
   if (me) { const [x, y] = scr([me.x, me.y]), r = Math.max(9, me.acc / K * base * view.k); meEl.style.display = 'block'; meEl.style.transform = `translate(${x}px,${y}px)`; const hk = meEl.querySelector('.hk'); hk.classList.toggle('dir', heading !== null); if (heading !== null) hk.querySelector('.cone').style.transform = `rotate(${heading - rotDeg()}deg)`; const c = meEl.querySelector('s'), rr = scr([me.rx, me.ry]); c.style.transform = `translate(${rr[0] - x}px,${rr[1] - y}px)`; c.style.width = c.style.height = 2 * r + 'px'; c.style.margin = -r + 'px 0 0 ' + -r + 'px'; } else meEl.style.display = 'none';
   if (window.SORAE && SORAE.onMe) SORAE.onMe();
@@ -873,9 +934,11 @@ btn.addEventListener('click', () => {
   if (!('geolocation' in navigator)) { say('이 브라우저는 위치를 지원하지 않아요', 4000); return; }
   btn.className = 'wait'; btn.querySelector('span').textContent = '찾는 중';
   watch = navigator.geolocation.watchPosition(onPos, (err) => {
+    // a lost signal (trees, valleys) is not the end: keep watching, keep the last position on the map
+    if (err.code !== 1) { btn.className = 'wait'; btn.querySelector('span').textContent = me ? 'GPS 끊김' : '찾는 중'; say(me ? '신호가 끊겨서 마지막 위치를 보여 주고 있어요. 다시 잡히면 이어서 움직여요.' : '아직 위치를 못 찾았어요. 하늘이 트인 곳이면 더 빨라요.', 5000); return; }
     btn.className = ''; btn.querySelector('span').textContent = '내 위치';
     navigator.geolocation.clearWatch(watch); watch = null;
-    say(err.code === 1 ? '위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치를 허용해 주세요.' : '위치를 못 찾았어요. 하늘이 트인 곳에서 다시 눌러 주세요.', 6000);
+    say('위치 권한이 꺼져 있어요. 브라우저 설정에서 이 사이트의 위치를 허용해 주세요.', 6000);
     if (!window.isSecureContext || err.code === 1) setTimeout(() => say('지도를 길게 누르면 그 자리를 시험 위치로 쓸 수 있어요', 5000), 6200);
   }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
   setFollow(true); wake(); compass();
@@ -934,7 +997,7 @@ sunEl.addEventListener('input', () => { sunMin = +sunEl.value; sunLive = false; 
 $('#season').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; season = b.dataset.s; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x === b)); sunUpdate(); });
 $('#now').addEventListener('click', () => { season = 'today'; document.querySelectorAll('#season button').forEach((x) => x.classList.toggle('on', x.dataset.s === 'today')); sunMin = kstNow().min; sunLive = true; sunUpdate(); });
 setInterval(() => { if (sunLive && season === 'today') { sunMin = kstNow().min; sunUpdate(); } }, 60000);
-window.SORAE = { T, PLACES, V, pickDest, tr, get me() { return me; }, get route() { return pl; }, get alts() { return alts(); }, get hu() { return hu; }, routeSpots, get rmode() { return rmode; }, get heading3() { return heading; }, shadeCv, shown, get dest() { return dest; }, get origin() { return origin; }, ramp, say, get heading() { return heading; }, test(x, y) { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); } };
+window.SORAE = { T, PLACES, V, pickDest, tr, get me() { return me; }, get route() { return pl; }, get alts() { return alts(); }, get hu() { return hu; }, routeSpots, POI, mkPoi, placePoi, pinBox, get rmode() { return rmode; }, get heading3() { return heading; }, shadeCv, shown, get dest() { return dest; }, get origin() { return origin; }, ramp, say, get heading() { return heading; }, test(x, y) { if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; } setFollow(false); placeMe(x, y, 8, true); } };
 sunUpdate();
 function frame() {
   if (!pl || !bw) return;
@@ -966,7 +1029,7 @@ function setMode(m) {
   document.body.classList.toggle('m3d', m === '3d');
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
   try { localStorage.setItem('sorae-mode', m); } catch (e) {}
-  window.dispatchEvent(new Event('resize'));
+  window.dispatchEvent(new Event('resize')); layout();
 }
 
 // path data "M x y L x y ... Z" -> polylines in map px
@@ -1164,8 +1227,52 @@ function start() {
   // the other trails: thin, faint, also one continuous ramped line each, merged into a single mesh
   const trailLines = polylines(S.tr).filter((L) => L.length > 1);
   const trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false });
+  // landmarks in relief: buildings stand on their own sheet, the fortress wall climbs the sheets like the route does
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xe9e2d2 }), roofMat = new THREE.MeshLambertMaterial({ color: 0x3d4658, flatShading: true }), newMat = new THREE.MeshLambertMaterial({ color: 0xd3cdc1 }), stoneMat = new THREE.MeshLambertMaterial({ color: 0xa9a498, side: THREE.DoubleSide }), waterMat = new THREE.MeshLambertMaterial({ color: 0x7fb9e0 });
+  function onSheet(x, y, geo, mat) { const k = T.bandAt(x, y), sh = sheets.get(k); if (!sh) return; const m = new THREE.Mesh(geo, mat); m.position.z = sh.top; m.castShadow = true; m.receiveShadow = true; sh.mesh.add(m); }
+  const shapeOf = (c, o) => { const q = new THREE.Shape(); for (let i = o; i < c.length; i += 2) { const w = W(c[i], c[i + 1]); if (i === o) q.moveTo(w[0], w[1]); else q.lineTo(w[0], w[1]); } return q; };
+  // a hipped tiled roof over the tightest rectangle round the footprint
+  function hanok(cx, cy, L, D, a, h) {
+    const body = new THREE.BoxGeometry(L, D, h); body.translate(0, 0, h / 2);
+    const l = L * 0.62 + 0.4, d = D * 0.68 + 0.4, r = Math.max(0.2, l - d), z0 = h, z1 = h + d * 0.95;
+    const v = [[-l, -d, z0], [l, -d, z0], [l, d, z0], [-l, d, z0], [-r, 0, z1], [r, 0, z1]], f = [0, 1, 5, 0, 5, 4, 1, 2, 5, 2, 3, 4, 2, 4, 5, 3, 0, 4, 0, 2, 1, 0, 3, 2];
+    const roof = new THREE.BufferGeometry(); roof.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((i) => v[i]), 3)); roof.computeVertexNormals();
+    const w = W(cx, cy); for (const g of [body, roof]) { g.rotateZ(a); g.translate(w[0], w[1], 0); }
+    onSheet(cx, cy, body, bodyMat); onSheet(cx, cy, roof, roofMat);
+  }
+  function minRect(c, o) {
+    const P = []; for (let i = o; i < c.length; i += 2) P.push(W(c[i], c[i + 1])); let best = null;
+    for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length], a = Math.atan2(q[1] - P[i][1], q[0] - P[i][0]), cs = Math.cos(a), sn = Math.sin(a); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const p of P) { const x = p[0] * cs + p[1] * sn, y = -p[0] * sn + p[1] * cs; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const A = (x1 - x0) * (y1 - y0); if (!best || A < best.A) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; best = { A, L: x1 - x0, D: y1 - y0, a, x: mx * cs - my * sn, y: mx * sn + my * cs }; } }
+    if (best.D > best.L) { [best.L, best.D] = [best.D, best.L]; best.a += Math.PI / 2; } return best;
+  }
+  for (const c of S.POI.A) { const g = new THREE.ShapeGeometry(shapeOf(c, 0)); g.translate(0, 0, 0.15); let x = 0, y = 0; for (let i = 0; i < c.length; i += 2) { x += c[i]; y += c[i + 1]; } onSheet(x * 2 / c.length, y * 2 / c.length, g, waterMat); }
+  const stood = [];
+  for (const c of S.POI.B) {
+    const r = minRect(c, 1), x = r.x + C, y = C - r.y; if (r.A < 0.6) continue;
+    if (c[0]) { const palace = r.L < 40; hanok(x, y, r.L, r.D, r.a, Math.max(1.3, Math.min(2.4, r.D * 0.5))); stood.push([x, y]); }
+    else onSheet(x, y, new THREE.ExtrudeGeometry(shapeOf(c, 1), { depth: Math.min(5, 1.8 + r.D * 0.12), bevelEnabled: false }), newMat);
+  }
+  // named halls, gates and pavilions that have no mapped footprint still get a small building
+  for (const [k, , x, y] of S.POI.P) if (['hall', 'tem', 'pav', 'gate'].includes(k) && !stood.some((q) => Math.hypot(q[0] - x, q[1] - y) < 6)) hanok(x, y, k === 'pav' ? 2.6 : 4.2, k === 'pav' ? 2.6 : 2.6, 0.3, 1.6);
+  let wallMesh = null;
+  function walls() {
+    if (wallMesh) { scene.remove(wallMesh); wallMesh.geometry.dispose(); wallMesh = null; }
+    const pos = [], quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (const w of S.POI.W) { const L = []; for (let i = 1; i < w.length; i += 2) L.push([w[i], w[i + 1]]);
+      const q = rampPoints({ pts: L }, 0), H = w[0] ? 3.4 : 1, R = w[0] ? 0.75 : 0.25; if (!q || q.length < 2) continue;
+      const pr = q.map((p, i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], n = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / n * R, ny = (b.x - a.x) / n * R; return { l: [p.x + nx, p.y + ny], r: [p.x - nx, p.y - ny], z: p.z }; });
+      for (let i = 1; i < pr.length; i++) { const a = pr[i - 1], b = pr[i], h = H * (w[0] && i % 2 ? 1 : 0.76), za = a.z + h, zb = b.z + h;   // every other stretch is a merlon
+        quad([...a.l, a.z - 0.3], [...b.l, b.z - 0.3], [...b.l, zb], [...a.l, za]); quad([...b.r, b.z - 0.3], [...a.r, a.z - 0.3], [...a.r, za], [...b.r, zb]); quad([...a.l, za], [...b.l, zb], [...b.r, zb], [...a.r, za]);
+        quad([...a.r, a.z], [...a.l, a.z], [...a.l, za], [...a.r, za]); quad([...b.l, b.z], [...b.r, b.z], [...b.r, zb], [...b.l, zb]); } }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    wallMesh = new THREE.Mesh(g, stoneMat); wallMesh.castShadow = true; wallMesh.receiveShadow = true; scene.add(wallMesh);
+  }
   let trailMesh = null;
   function trails() {
+    walls();
     if (trailMesh) { scene.remove(trailMesh); trailMesh.geometry.dispose(); trailMesh = null; }
     const gs = [];
     for (const L of trailLines) { const q = rampPoints({ pts: L }, 0.35); if (q && q.length > 1) gs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q, false, 'centripetal'), Math.min(400, q.length), 0.55, 4, false)); }
@@ -1205,7 +1312,7 @@ function start() {
   const zOf = (k) => (k === 0 ? 0 : BASE + (k - 1) * (TH + 30 * e));
   const topZ = (x, y) => { const k = T.bandAt(x, y); return k === 0 ? BASE : zOf(k) + TH; };
   function stack() { for (const [k, s] of sheets) s.mesh.position.z = zOf(k); routeLines(); ctl.target.z = (BASE + T.BANDS * (TH + 30 * e)) * 0.35; need(); }
-  spread.addEventListener('input', () => { e = +spread.value / 100; stack(); if (trailMesh) trailMesh.visible = false; });
+  spread.addEventListener('input', () => { e = +spread.value / 100; stack(); if (trailMesh) trailMesh.visible = false; if (wallMesh) wallMesh.visible = false; });
   spread.addEventListener('change', () => trails());
 
   // ---------------------------------------------------------------- labels and me
@@ -1214,16 +1321,19 @@ function start() {
     b.addEventListener('click', () => S.pickDest(P.key)); ov.appendChild(b); return { P, b };
   });
   const meEl = document.createElement('div'); meEl.className = 'me3'; meEl.innerHTML = document.querySelector('#me .hk').outerHTML; ov.appendChild(meEl); const hk3 = meEl.firstChild;
+  const poi3 = S.mkPoi(ov);
   const v3 = new THREE.Vector3();
   function project(x, y, z) { const w = W(x, y); v3.set(w[0], w[1], z).project(cam); return [(v3.x + 1) / 2 * box.clientWidth, (1 - v3.y) / 2 * box.clientHeight, v3.z]; }
   function labels() {
-    const r = S.route;
+    const r = S.route, pins = [];
     for (const { P, b } of marks) {
       const p = S.V[P.n], [x, y, z] = project(p[0], p[1], topZ(p[0], p[1]) + 1);
       const on = S.shown(P);
       b.style.display = z < 1 && on ? '' : 'none'; b.classList.toggle('sel', !!r && (r.key === P.key || (!!r.top && !!P.top)));
       b.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) translateY(-6px)`;
+      if (z < 1 && on) pins.push(S.pinBox(b, x, y));
     }
+    S.placePoi(poi3, (x, y) => { const q = project(x, y, topZ(x, y) + 3); return q[2] < 1 ? q : null; }, pins, box.clientWidth, box.clientHeight, 620 / cam.position.distanceTo(ctl.target));
     const me = S.me;
     if (me) { const [x, y, z] = project(me.x, me.y, topZ(me.x, me.y) + 1); meEl.style.display = z < 1 ? 'block' : 'none'; meEl.style.transform = `translate(${x}px,${y}px)`; const h = S.heading; hk3.classList.toggle('dir', h !== null); if (h !== null) { const az = Math.atan2(ctl.target.x - cam.position.x, ctl.target.y - cam.position.y) * 180 / Math.PI; hk3.querySelector('.cone').style.transform = `rotate(${h - az}deg)`; } } else meEl.style.display = 'none';
   }
