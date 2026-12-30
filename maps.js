@@ -17,3 +17,5 @@ window.HIKING_MAPS = [
   h1.querySelector('em').insertAdjacentHTML('afterend', '<svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5 6 6l4.500-4.500"/></svg>');
   h1.append(s);
 })();
+// 신호 없는 산에서도 열리게 폰에 저장 (sw.js)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});

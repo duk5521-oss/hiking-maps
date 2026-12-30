@@ -21,6 +21,7 @@ a.m{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center;padd
 a.m svg{width:64px;height:64px}
 a.m b{display:block;font-size:19px}
 a.m span{color:var(--ink2);font-size:14px}
+#off{max-width:640px;margin:-22px auto 18px;padding:0 16px;font-size:14px;color:var(--ink2)}
 footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--ink2);font-size:12.5px}
 </style>
 </head>
@@ -33,13 +34,27 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--ink2);font-
   </a>
   <a class="m" href="namhansanseong/">
     <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#7ea27c"/><path d="M6 50 22 30l6 6 8-16 22 30z" fill="#c2cc94"/><path d="M36 20l5 10-5-3-4 4z" fill="#f4f3ee"/><path d="M14 52c8-6 14-8 18-16s8-10 10-12" fill="none" stroke="#e2482b" stroke-width="2.5" stroke-linecap="round"/></svg>
-    <div><b>남한산성 수어장대</b><span>광주·성남 · 들머리 6곳 · 12/29 얼 만한 구간 표시</span></div>
+    <div><b>남한산성 수어장대</b><span>광주·성남 · 들머리 7곳 · 입체 분해 지도</span></div>
   </a>
   <a class="m" href="jathyanggi/">
     <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#7ea27c"/><path d="M6 50 22 30l6 6 8-16 22 30z" fill="#c2cc94"/><path d="M36 20l5 10-5-3-4 4z" fill="#f4f3ee"/><path d="M14 52c8-6 14-8 18-16s8-10 10-12" fill="none" stroke="#e2482b" stroke-width="2.5" stroke-linecap="round"/></svg>
-    <div><b>잣향기푸른숲 사방댐</b><span>가평 상면 · 주차장 출발 · 12/30 얼 만한 구간 표시</span></div>
+    <div><b>잣향기푸른숲 사방댐</b><span>가평 상면 · 들머리 3곳 · 입체 분해 지도</span></div>
   </a>
 </main>
+<p id="off" role="status"></p>
 <footer>등고선: SRTM 기반 고도 자료 · 등산로: © OpenStreetMap contributors (ODbL)</footer>
+<script>
+// 폰에 다 저장됐는지 알려 준다. 저장이 끝나야 신호 없는 산에서도 열린다.
+(async () => {
+  const o = document.getElementById('off'); if (!('serviceWorker' in navigator)) return;
+  try {
+    if (!navigator.serviceWorker.controller) o.textContent = '지도를 폰에 저장하는 중…';
+    const r = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    const w = r.installing; if (w) await new Promise((ok) => { const f = () => { if (w.state === 'activated' || w.state === 'redundant') ok(); }; w.addEventListener('statechange', f); f(); });
+    o.textContent = '✓ 폰에 저장됨. 인터넷이 없어도 열려요.';
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  } catch (e) { o.textContent = navigator.serviceWorker.controller ? '✓ 폰에 저장됨. 인터넷이 없어도 열려요.' : '아직 저장 못 했어요. 인터넷이 될 때 다시 열어 주세요.'; }
+})();
+</script>
 </body>
 </html>
