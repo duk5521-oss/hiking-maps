@@ -232,7 +232,7 @@ header small{display:inline;font-size:11px;opacity:1;color:var(--ink3);letter-sp
     <p id="daylight"></p>
   </div>
   <div id="opts"></div>
-  <p class="note">파란 띠는 12월 30일(수) 낮 기준으로 눈이 남거나 녹았다 다시 얼었을 가능성이 큰 구간이에요. 지형 고도로 계산한 비탈 방향과 산그늘, 27-28일 적설, 28-30일 기온·일사 예보로 추정한 값이고 현장에서 잰 게 아니에요. 띠가 없는 곳도 계단, 데크, 나무 그늘, 성벽 그늘은 얼 수 있어요. 31일부터는 자동으로 꺼져요.<br>등산로는 OpenStreetMap 원래 선이에요. 숲 안쪽 길은 공식 GPX가 거의 없어 OpenStreetMap 선에 의존하고, 서리산 능선 쪽만 비교했을 때 89%가 10 m 이내예요. 표시한 건물, 성벽, 화장실, 약수터도 OpenStreetMap 자료라 빠진 게 있을 수 있어요. 등고선은 SRTM 계열 고도(약 30 m 해상도)예요. 길 상태와 통제 여부는 현장 안내를 따르세요. 시간은 평지 시속 4 km, 오르막 시간당 500 m 기준이고 눈길이면 더 걸려요.</p>
+  <p class="note">파란 띠는 12월 30일(수) 낮 기준으로 눈이 남거나 녹았다 다시 얼었을 가능성이 큰 구간이에요. 지형 고도로 계산한 비탈 방향과 산그늘, 27-28일 적설, 28-30일 기온·일사 예보로 추정한 값이고 현장에서 잰 게 아니에요. 띠가 없는 곳도 계단, 데크, 나무 그늘, 성벽 그늘은 얼 수 있어요. 31일부터는 자동으로 꺼져요.<br>등산로는 OpenStreetMap 선이에요. 숲 안쪽 길은 공식 GPX가 거의 없어 OpenStreetMap 선에 의존하고, 서리산 능선 쪽만 비교했을 때 89%가 10 m 이내예요. 표시한 건물, 성벽, 화장실, 약수터도 OpenStreetMap 자료라 빠진 게 있을 수 있어요. 등고선은 SRTM 계열 고도(약 30 m 해상도)예요. 길 상태와 통제 여부는 현장 안내를 따르세요. 시간은 평지 시속 4 km, 오르막 시간당 500 m 기준이고 눈길이면 더 걸려요.</p>
 </section>
 
 <script>
@@ -635,9 +635,9 @@ function routeLabels2d() {
 
 // ---------------------------------------------------------------- graph
 // edges carry their geometry; cost is walking time in minutes
-const V = G.V, E = G.E.map(([a, b, c]) => {
+const V = G.V, E = G.E.map(([a, b, c, w]) => {
   const pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]);
-  return { a, b, pts, ...measure(pts) };
+  return { a, b, pts, w: w || 1, ...measure(pts) };   // w > 1: a side path, used only when it saves a lot
 });
 function measure(pts) {
   let d = 0, up = 0, dn = 0; let z0 = T.elev(pts[0][0], pts[0][1]);
@@ -661,7 +661,7 @@ function dijkstra(seeds, pen) {
     if (u < 0) break; done[u] = 1;
     for (const [ei, dir] of adj[u]) {
       const e = E[ei], v = dir > 0 ? e.b : e.a;
-      const c = (dir > 0 ? cost(e.d, e.up, e.dn) : cost(e.d, e.dn, e.up)) * (pen && pen.has(ei) ? 3 : 1);
+      const c = (dir > 0 ? cost(e.d, e.up, e.dn) : cost(e.d, e.dn, e.up)) * e.w * (pen && pen.has(ei) ? 3 : 1);
       if (D[u] + c < D[v]) { D[v] = D[u] + c; prev[v] = ei; pdir[v] = dir; }
     }
   }

@@ -618,9 +618,9 @@ function routeLabels2d() {
 
 // ---------------------------------------------------------------- graph
 // edges carry their geometry; cost is walking time in minutes
-const V = G.V, E = G.E.map(([a, b, c]) => {
+const V = G.V, E = G.E.map(([a, b, c, w]) => {
   const pts = []; for (let i = 0; i < c.length; i += 2) pts.push([c[i], c[i + 1]]);
-  return { a, b, pts, ...measure(pts) };
+  return { a, b, pts, w: w || 1, ...measure(pts) };   // w > 1: a side path, used only when it saves a lot
 });
 function measure(pts) {
   let d = 0, up = 0, dn = 0; let z0 = T.elev(pts[0][0], pts[0][1]);
@@ -644,7 +644,7 @@ function dijkstra(seeds, pen) {
     if (u < 0) break; done[u] = 1;
     for (const [ei, dir] of adj[u]) {
       const e = E[ei], v = dir > 0 ? e.b : e.a;
-      const c = (dir > 0 ? cost(e.d, e.up, e.dn) : cost(e.d, e.dn, e.up)) * (pen && pen.has(ei) ? 3 : 1);
+      const c = (dir > 0 ? cost(e.d, e.up, e.dn) : cost(e.d, e.dn, e.up)) * e.w * (pen && pen.has(ei) ? 3 : 1);
       if (D[u] + c < D[v]) { D[v] = D[u] + c; prev[v] = ei; pdir[v] = dir; }
     }
   }
